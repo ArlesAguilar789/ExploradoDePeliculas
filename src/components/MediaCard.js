@@ -9,6 +9,10 @@ const MediaCard = {
       type: Boolean,
       default: false
     },
+    enBiblioteca: {
+      type: Boolean,
+      default: false
+    },
     generoActivo: {
       type: String,
       default: "Todos"
@@ -17,9 +21,7 @@ const MediaCard = {
   emits: ["filtrar-genero", "seleccionar-obra", "alternar-favorito"],
   computed: {
     totalTrailers() {
-      return Array.isArray(this.item.temporadasTrailers)
-        ? this.item.temporadasTrailers.length
-        : 0;
+      return this.item.totalTrailers || 0;
     },
     etiquetaTrailers() {
       if (this.totalTrailers === 0) {
@@ -49,7 +51,10 @@ const MediaCard = {
           loading="lazy"
         >
         <div class="poster-top-bar">
-          <span class="poster-badge">{{ item.tipo }}</span>
+          <div class="poster-badges">
+            <span class="poster-badge">{{ item.tipo }}</span>
+            <span v-if="enBiblioteca" class="poster-badge poster-badge-owned">Tuya</span>
+          </div>
           <div class="poster-top-right">
             <span class="poster-rating" v-if="item.calificacion">{{ item.calificacion }}</span>
             <button
@@ -108,6 +113,7 @@ const MediaCard = {
           >
             {{ item.genero }}
           </button>
+          <span class="card-community" v-if="item.promedioResenas !== null" :title="item.totalResenas + ' reseñas de la comunidad'">★ {{ item.promedioResenas.toFixed(1) }}</span>
           <span class="card-year">{{ item.anio }}</span>
         </div>
       </div>

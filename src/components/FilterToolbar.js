@@ -84,7 +84,8 @@ const FilterToolbar = {
                 @change="$emit('cambiar-orden', $event.target.value)"
               >
                 <option value="archivo">Orden de archivo</option>
-                <option value="calificacion">Mayor calificación</option>
+                <option value="calificacion">Mejor crítica</option>
+                <option value="comunidad">Mejor valoradas por la comunidad</option>
                 <option value="anio-desc">Más recientes</option>
                 <option value="anio-asc">Más antiguos</option>
                 <option value="titulo-asc">Título A - Z</option>

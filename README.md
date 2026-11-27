@@ -1,86 +1,137 @@
-# Big Cinema — Archivo y Explorador Audiovisual
+# Big Cinema — Explorador de películas y series
 
-Aplicación web interactiva desarrollada con **Vue.js 3** para la exploración, filtrado, consulta de fichas técnicas, proyección de tráilers por temporada y gestión de colecciones personales de películas y series.
+Proyecto final de Programación Web (Unidad 4). El explorador que ya teníamos en Vue 3 ahora obtiene toda su información de un backend en **Node.js + Express** conectado a **SQL Server**. Ya no hay arreglos locales: catálogo, tráilers, usuarios, favoritos, reseñas, compras y membresías viven en la base de datos.
 
----
+## Qué incluye
 
-## Descripción General
+- Registro e inicio de sesión con contraseña cifrada (scrypt + sal) y sesión en cookie `HttpOnly`.
+- Consulta, búsqueda y filtrado por tipo y género hechos en el servidor.
+- Ficha técnica con tráilers por temporada.
+- Compra simulada individual o por membresía mensual/anual, con historial por usuario.
+- Reseñas de 1 a 5 estrellas: cada usuario deja una por obra y la puede editar o borrar. Se muestra el promedio y la distribución de calificaciones.
+- Favoritos guardados por cuenta (se ven igual desde cualquier dispositivo).
+- Se puede usar desde otros dispositivos de la misma red (celular, otra laptop).
 
-**Big Cinema** es una cinemateca digital diseñada bajo una dirección de arte editorial inspirada en publicaciones impresas de cine y plataformas de curaduría audiovisual de autor. La interfaz prioriza la jerarquía tipográfica mediante el contraste entre *Instrument Serif* y *Plus Jakarta Sans*, el uso de una paleta oscura de carbón cálido con acentos en oro viejo y bermellón cinematográfico, y la ausencia de ruido visual.
+## Requisitos
 
-El catálogo integrado consta de **37 obras** seleccionadas —**19 películas** y **18 series**— con pósters locales, sinopsis narrativas redactadas con enfoque editorial, métricas actualizadas de episodios y temporadas, y un módulo de proyección audiovisual que incorpora los tráilers oficiales de cada película y de cada una de las temporadas de las series del archivo.
+- Node.js 18 o superior
+- SQL Server (probado con SQL Server 2022 Express, instancia `.\SQLEXPRESS`)
+- ODBC Driver 17 u 18 for SQL Server (viene con SQL Server / SSMS)
 
----
+## Instalación
 
-## Características Principales
+```bash
+npm install
+npm run db:init
+npm start
+```
 
-### 1. Portada Editorial Interactiva
-- Vitrina principal con iluminación ambiental dinámica generada a partir del póster de la obra seleccionada.
-- Acceso directo para iniciar la reproducción del tráiler oficial, abrir la ficha técnica extendida o guardar la obra en la lista de favoritos.
-- Riel inferior de selección rápida con 5 obras destacadas del archivo para alternar la portada en tiempo real.
+`npm run db:init` ejecuta `database/01_esquema.sql` y `database/02_datos.sql`. Ojo: borra y vuelve a crear las tablas, así que se pierden usuarios y compras de prueba.
 
-### 2. Búsqueda Reactiva e Instantánea
-- Campo de búsqueda conectado mediante `v-model` con filtrado inmediato por título, género, año de estreno, palabras clave de la sinopsis o estado de favoritos.
-- Atajo de teclado global con la tecla `/` para enfocar el buscador desde cualquier punto de la interfaz y `Esc` para limpiar la consulta activa.
-- Sugerencias rápidas interactivas cuando no existe una búsqueda en curso.
+También se pueden correr los scripts a mano desde SSMS o con sqlcmd:
 
-### 3. Sistema de Filtrado Combinado y Ordenamiento
-- **Control segmentado de formato**: alternancia instantánea entre *Todo el archivo*, *Películas* y *Series* con contadores dinámicos.
-- **Riel de géneros**: píldoras interactivas para los géneros del catálogo con cálculo reactivo de coincidencias según el formato y la búsqueda activa.
-- **Selector de ordenamiento**: organización por relevancia de archivo, mejor calificación, estreno más reciente, más antiguos y orden alfabético.
-- **Banda de diagnóstico**: resumen de filtros aplicados con eliminación individual o restablecimiento global en un solo clic.
+```bash
+sqlcmd -S .\SQLEXPRESS -E -f 65001 -i database/01_esquema.sql
+sqlcmd -S .\SQLEXPRESS -E -f 65001 -i database/02_datos.sql
+```
 
-### 4. Reproductor de Tráilers por Temporada y Ficha Técnica Modal
-- **Módulo de proyección audiovisual 16:9**: reproductor integrado de YouTube dentro de la ventana modal de cada título.
-- **Selector de temporadas para series**: cada serie dispone de pestañas individuales para todas sus temporadas —por ejemplo, las 5 temporadas de *Breaking Bad*, las 6 de *Better Call Saul*, las 8 de *Game of Thrones*, las 9 de *Dexter*, las 11 de *The Walking Dead* o las 4 de *Kaguya-sama: Love is War*— permitiendo reproducir el tráiler oficial correspondiente a cada entrega.
-- **Modo dual de reproducción**: vista previa con carátula de alta definición, reproducción embebida directa y botón de proyección en ventana de cine independiente para garantizar compatibilidad absoluta tanto en servidores web como al abrir el archivo localmente mediante `file://`.
-- **Navegación por teclado**: teclas de flecha izquierda y derecha para recorrer el catálogo sin salir de la ventana modal, y cierre rápido con `Esc`.
-- **Obras relacionadas**: sugerencias automáticas del mismo género dentro de la ficha técnica.
+Al arrancar, el servidor muestra las direcciones donde se puede abrir:
 
-### 5. Colección Personal de Favoritos con Persistencia Local
-- Marcado y desmarcado de obras favoritas desde cualquier tarjeta del catálogo, desde la portada editorial o desde la ficha técnica modal.
-- Almacenamiento persistente en el navegador mediante `localStorage` bajo la clave `cinespot_favoritos`.
-- Sección dedicada de acceso rápido con contador en la cabecera y opción para vaciar la lista.
+```
+Big Cinema conectado a BigCinema en .\SQLEXPRESS
+  Este equipo:   http://localhost:3000
+  En tu red:     http://192.168.1.113:3000
+```
 
----
+Desde otro dispositivo conectado al mismo Wi-Fi se abre la dirección "En tu red". Si no carga, hay que permitir Node.js en el Firewall de Windows.
 
-## Estructura del Proyecto
+## Configuración
+
+Por defecto se conecta con autenticación de Windows a `.\SQLEXPRESS` y a la base `BigCinema`. Para cambiarlo se crea un archivo `.env` (hay un ejemplo en `.env.example`):
+
+| Variable | Default | Uso |
+|---|---|---|
+| `PORT` | `3000` | Puerto HTTP |
+| `DB_SERVER` | `.\SQLEXPRESS` | Servidor e instancia |
+| `DB_NAME` | `BigCinema` | Nombre de la base |
+| `DB_USER` / `DB_PASSWORD` | vacío | Si se llenan, usa autenticación SQL en vez de Windows (requiere TCP/IP habilitado) |
+| `DB_PORT` | vacío | Puerto TCP cuando se usa autenticación SQL |
+| `DB_ODBC_DRIVER` | `ODBC Driver 17 for SQL Server` | Driver ODBC para autenticación de Windows |
+
+## Base de datos
+
+- `database/01_esquema.sql` — crea la base, las tablas, llaves, restricciones, índices y la vista `vw_ObrasResumen`.
+- `database/02_datos.sql` — géneros, 37 obras, 101 tráilers y los planes de membresía.
+- `database/diagrama-er.png` (y `.svg`) — diagrama entidad-relación.
+
+![Diagrama entidad-relación](database/diagrama-er.png)
+
+| Tabla | Para qué sirve |
+|---|---|
+| `Generos` | Catálogo de géneros |
+| `Obras` | Películas y series (FK a `Generos`) |
+| `Trailers` | Tráilers por temporada de cada obra |
+| `Usuarios` | Cuentas; el correo es único y la contraseña se guarda como hash |
+| `Sesiones` | Sesiones activas; solo se guarda el SHA-256 del token |
+| `Favoritos` | Relación N:M entre usuarios y obras |
+| `Resenas` | Una reseña por usuario y obra, puntuación de 1 a 5 |
+| `Planes` | Membresía Mensual y Anual |
+| `Compras` | Compra individual (con `ObraId`) o de membresía (con `PlanId`), validado con un `CHECK` |
+| `Membresias` | Periodo de vigencia generado por cada compra de plan (1:1 con `Compras`) |
+
+## Rutas HTTP
+
+Todas responden JSON bajo `/api`. Las marcadas con 🔒 necesitan sesión iniciada y siempre trabajan con el usuario de la sesión, nunca con un id enviado por el cliente.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/auth/registro` | Crea la cuenta e inicia sesión. Body: `nombre`, `correo`, `contrasena` |
+| POST | `/api/auth/login` | Inicia sesión. Body: `correo`, `contrasena` |
+| POST | `/api/auth/logout` | Cierra la sesión actual |
+| GET | `/api/auth/yo` | Usuario de la sesión (o `null`) |
+| GET | `/api/generos` | Géneros con el total de obras |
+| GET | `/api/obras` | Catálogo. Query opcional: `q`, `tipo` (`Película`/`Serie`), `genero`, `orden` (`archivo`, `calificacion`, `comunidad`, `anio-desc`, `anio-asc`, `titulo-asc`) |
+| GET | `/api/obras/:id` | Detalle con tráilers, reseñas, promedio y, si hay sesión, si el usuario ya tiene acceso |
+| PUT | `/api/obras/:id/resena` 🔒 | Crea o actualiza tu reseña. Body: `puntuacion` (1-5), `comentario` |
+| DELETE | `/api/obras/:id/resena` 🔒 | Borra tu reseña |
+| GET | `/api/favoritos` 🔒 | Ids de tus favoritos |
+| POST | `/api/favoritos/:obraId` 🔒 | Agrega a favoritos |
+| DELETE | `/api/favoritos/:obraId` 🔒 | Quita de favoritos |
+| DELETE | `/api/favoritos` 🔒 | Vacía la lista |
+| GET | `/api/planes` | Planes de membresía y métodos de pago simulados |
+| POST | `/api/compras` 🔒 | Compra simulada. Body: `tipo` (`Individual`/`Membresia`), `obraId` o `planId`, `metodoPago` |
+| GET | `/api/compras` 🔒 | Tu historial de compras |
+| GET | `/api/cuenta` 🔒 | Resumen: membresía vigente, obras compradas, totales |
+
+## Seguridad
+
+- Todas las consultas usan parámetros (`request.input`) — no se concatena texto del usuario en el SQL.
+- Validación de datos en el servidor (`server/validacion.js`): formato de correo, longitud y complejidad de contraseña, rango de puntuación, tipo de compra, etc.
+- Contraseñas con `crypto.scrypt` y sal aleatoria; comparación con `timingSafeEqual`.
+- Cookie de sesión `HttpOnly` + `SameSite=Lax`, con expiración de 7 días.
+- Límite de intentos de inicio de sesión y de registros por IP.
+- No se pueden comprar dos veces la misma obra ni comprarla si una membresía vigente ya la incluye (se valida dentro de una transacción).
+
+## Estructura
 
 ```text
 explorador-peliculas/
-├── index.html                      # Documento raíz y maquetación principal de la aplicación
-├── README.md                       # Documentación técnica y funcional del proyecto
-├── img/                            # Archivo local de 37 pósters en formato vertical
+├── index.html
+├── Imagenes/                 pósters
+├── database/                 scripts SQL y diagrama
+├── server/
+│   ├── index.js              servidor Express
+│   ├── config.js             variables de entorno
+│   ├── db.js                 conexión a SQL Server
+│   ├── seguridad.js          hash, tokens y cookies
+│   ├── validacion.js         validaciones del servidor
+│   ├── middleware/sesion.js
+│   ├── servicios/acceso.js
+│   ├── rutas/                auth, obras, favoritos, compras
+│   └── scripts/inicializarBD.js
 └── src/
-    ├── app.js                      # Instancia raíz de Vue 3, estado reactivo y propiedades computadas
-    ├── components/
-    │   ├── SearchBar.js            # Buscador reactivo con atajos de teclado y sugerencias
-    │   ├── FilterToolbar.js        # Barra de herramientas de formato, géneros y ordenamiento
-    │   ├── MediaCard.js            # Tarjeta de catálogo con póster, favoritos y velo de sinopsis
-    │   └── DetailModal.js          # Ficha técnica modal y reproductor de tráilers por temporada
-    ├── data/
-    │   └── catalogo.js             # Base de datos local con 37 obras y tráilers por temporada
+    ├── api.js                cliente fetch()
+    ├── app.js                instancia raíz de Vue
+    ├── components/           tarjetas, filtros, ficha, reseñas, login, compra, cuenta
     └── styles/
-        └── main.css                # Sistema de diseño editorial, variables CSS y adaptabilidad móvil
 ```
-
----
-
-## Conceptos de Vue.js 3 Implementados
-
-- **Estado reactivo con `ref`**: control de búsqueda, formato activo, género seleccionado, criterio de ordenamiento, obra destacada en portada, ventana modal y conjunto de identificadores favoritos.
-- **Propiedades computadas con `computed`**: encadenamiento de filtros de búsqueda, formato, género y ordenamiento en `catalogoFiltrado`, además del cálculo de métricas del catálogo y obras relacionadas.
-- **Observadores con `watch`**: sincronización del bloqueo de desplazamiento del documento cuando la ficha técnica modal se encuentra abierta.
-- **Ciclo de vida con `onMounted` y `onBeforeUnmount`**: lectura inicial de `localStorage` y registro de oyentes de teclado globales.
-- **Comunicación entre componentes**: flujo de datos descendente mediante `props` tipadas y emisión de eventos hacia la raíz mediante `emits` (`toggle-favorito`, `seleccionar-item`, `filtrar-genero`, `update:modelValue`).
-- **Directivas declarativas**: uso extensivo de `v-for` con `:key` única, `v-if` / `v-else-if` / `v-else`, `v-model`, `:class` dinámico y modificadores de eventos como `@click.stop` y `@click.self`.
-
----
-
-## Instrucciones de Ejecución
-
-La aplicación está construida sin dependencias de compilación externas para permitir su ejecución inmediata en cualquier entorno:
-
-1. Clonar o descargar el repositorio en el equipo local.
-2. Abrir el archivo `index.html` directamente en cualquier navegador web moderno o servir la carpeta mediante una extensión como **Live Server** en Visual Studio Code.
-3. Para reproducir los tráilers embebidos dentro del cuadro modal sin restricciones de origen de YouTube, se recomienda abrir el proyecto con un servidor local HTTP como Live Server o `npx serve .`. Si se ejecuta directamente con doble clic sobre `index.html`, el reproductor incluye además el botón **Proyectar en YouTube** que abre la ventana dedicada de reproducción sin restricciones.
