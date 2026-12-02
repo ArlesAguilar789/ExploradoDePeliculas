@@ -1,190 +1,180 @@
-﻿IF DB_ID(N'BigCinema') IS NULL
-    CREATE DATABASE BigCinema;
-GO
+﻿-- ============================================================================
+-- Big Cinema - Esquema relacional para PostgreSQL
+-- Base de datos dedicada: bigcinema
+-- Crear previamente (si no existe): CREATE DATABASE bigcinema;
+-- ============================================================================
 
-USE BigCinema;
-GO
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
-IF OBJECT_ID(N'dbo.vw_ObrasResumen', N'V') IS NOT NULL DROP VIEW dbo.vw_ObrasResumen;
-IF OBJECT_ID(N'dbo.Membresias', N'U') IS NOT NULL DROP TABLE dbo.Membresias;
-IF OBJECT_ID(N'dbo.Compras', N'U') IS NOT NULL DROP TABLE dbo.Compras;
-IF OBJECT_ID(N'dbo.Planes', N'U') IS NOT NULL DROP TABLE dbo.Planes;
-IF OBJECT_ID(N'dbo.Resenas', N'U') IS NOT NULL DROP TABLE dbo.Resenas;
-IF OBJECT_ID(N'dbo.Favoritos', N'U') IS NOT NULL DROP TABLE dbo.Favoritos;
-IF OBJECT_ID(N'dbo.Sesiones', N'U') IS NOT NULL DROP TABLE dbo.Sesiones;
-IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL DROP TABLE dbo.Usuarios;
-IF OBJECT_ID(N'dbo.Trailers', N'U') IS NOT NULL DROP TABLE dbo.Trailers;
-IF OBJECT_ID(N'dbo.Obras', N'U') IS NOT NULL DROP TABLE dbo.Obras;
-IF OBJECT_ID(N'dbo.Generos', N'U') IS NOT NULL DROP TABLE dbo.Generos;
-GO
+DROP VIEW IF EXISTS vw_obras_resumen;
+DROP TABLE IF EXISTS membresias;
+DROP TABLE IF EXISTS compras;
+DROP TABLE IF EXISTS planes;
+DROP TABLE IF EXISTS resenas;
+DROP TABLE IF EXISTS favoritos;
+DROP TABLE IF EXISTS sesiones;
+DROP TABLE IF EXISTS usuarios;
+DROP TABLE IF EXISTS trailers;
+DROP TABLE IF EXISTS obras;
+DROP TABLE IF EXISTS generos;
 
-CREATE TABLE dbo.Generos (
-    GeneroId    INT IDENTITY(1,1) NOT NULL,
-    Nombre      NVARCHAR(60)      NOT NULL,
-    CONSTRAINT PK_Generos PRIMARY KEY (GeneroId),
-    CONSTRAINT UQ_Generos_Nombre UNIQUE (Nombre)
+CREATE TABLE generos (
+    genero_id   SERIAL       PRIMARY KEY,
+    nombre      VARCHAR(60)  NOT NULL,
+    CONSTRAINT uq_generos_nombre UNIQUE (nombre)
 );
 
-CREATE TABLE dbo.Obras (
-    ObraId              INT            NOT NULL,
-    Titulo              NVARCHAR(150)  NOT NULL,
-    Tipo                NVARCHAR(10)   NOT NULL,
-    GeneroId            INT            NOT NULL,
-    Anio                SMALLINT       NOT NULL,
-    Duracion            NVARCHAR(40)   NOT NULL,
-    Director            NVARCHAR(150)  NOT NULL,
-    Clasificacion       NVARCHAR(10)   NOT NULL,
-    CalificacionCritica DECIMAL(3,1)   NOT NULL,
-    Imagen              NVARCHAR(200)  NOT NULL,
-    Destacado           BIT            NOT NULL CONSTRAINT DF_Obras_Destacado DEFAULT (0),
-    Sinopsis            NVARCHAR(MAX)  NOT NULL,
-    Precio              DECIMAL(8,2)   NOT NULL,
-    CONSTRAINT PK_Obras PRIMARY KEY (ObraId),
-    CONSTRAINT FK_Obras_Generos FOREIGN KEY (GeneroId) REFERENCES dbo.Generos (GeneroId),
-    CONSTRAINT CK_Obras_Tipo CHECK (Tipo IN (N'Película', N'Serie')),
-    CONSTRAINT CK_Obras_Calificacion CHECK (CalificacionCritica BETWEEN 0 AND 10),
-    CONSTRAINT CK_Obras_Precio CHECK (Precio >= 0)
+CREATE TABLE obras (
+    obra_id               INTEGER       PRIMARY KEY,
+    titulo                VARCHAR(150)  NOT NULL,
+    tipo                  VARCHAR(10)   NOT NULL,
+    genero_id             INTEGER       NOT NULL,
+    anio                  SMALLINT      NOT NULL,
+    duracion              VARCHAR(40)   NOT NULL,
+    director              VARCHAR(150)  NOT NULL,
+    clasificacion         VARCHAR(10)   NOT NULL,
+    calificacion_critica  NUMERIC(3,1)  NOT NULL,
+    imagen                VARCHAR(200)  NOT NULL,
+    destacado             BOOLEAN       NOT NULL DEFAULT FALSE,
+    sinopsis              TEXT          NOT NULL,
+    precio                NUMERIC(8,2)  NOT NULL,
+    CONSTRAINT fk_obras_generos FOREIGN KEY (genero_id) REFERENCES generos (genero_id),
+    CONSTRAINT ck_obras_tipo CHECK (tipo IN ('Película', 'Serie')),
+    CONSTRAINT ck_obras_calificacion CHECK (calificacion_critica BETWEEN 0 AND 10),
+    CONSTRAINT ck_obras_precio CHECK (precio >= 0)
 );
 
-CREATE INDEX IX_Obras_Genero ON dbo.Obras (GeneroId);
-CREATE INDEX IX_Obras_Tipo ON dbo.Obras (Tipo);
+CREATE INDEX ix_obras_genero ON obras (genero_id);
+CREATE INDEX ix_obras_tipo ON obras (tipo);
 
-CREATE TABLE dbo.Trailers (
-    TrailerId       INT IDENTITY(1,1) NOT NULL,
-    ObraId          INT            NOT NULL,
-    Numero          TINYINT        NOT NULL,
-    Etiqueta        NVARCHAR(60)   NOT NULL,
-    Subtitulo       NVARCHAR(120)  NOT NULL,
-    Anio            SMALLINT       NOT NULL,
-    Episodios       NVARCHAR(40)   NOT NULL,
-    YoutubeId       VARCHAR(20)    NOT NULL,
-    InicioSegundos  INT            NOT NULL CONSTRAINT DF_Trailers_Inicio DEFAULT (0),
-    Descripcion     NVARCHAR(500)  NULL,
-    CONSTRAINT PK_Trailers PRIMARY KEY (TrailerId),
-    CONSTRAINT FK_Trailers_Obras FOREIGN KEY (ObraId) REFERENCES dbo.Obras (ObraId) ON DELETE CASCADE,
-    CONSTRAINT UQ_Trailers_Obra_Numero UNIQUE (ObraId, Numero)
+CREATE TABLE trailers (
+    trailer_id       SERIAL        PRIMARY KEY,
+    obra_id          INTEGER       NOT NULL,
+    numero           SMALLINT      NOT NULL,
+    etiqueta         VARCHAR(60)   NOT NULL,
+    subtitulo        VARCHAR(120)  NOT NULL,
+    anio             SMALLINT      NOT NULL,
+    episodios        VARCHAR(40)   NOT NULL,
+    youtube_id       VARCHAR(20)   NOT NULL,
+    inicio_segundos  INTEGER       NOT NULL DEFAULT 0,
+    descripcion      VARCHAR(500)  NULL,
+    CONSTRAINT fk_trailers_obras FOREIGN KEY (obra_id) REFERENCES obras (obra_id) ON DELETE CASCADE,
+    CONSTRAINT uq_trailers_obra_numero UNIQUE (obra_id, numero)
 );
 
-CREATE TABLE dbo.Usuarios (
-    UsuarioId       INT IDENTITY(1,1) NOT NULL,
-    Nombre          NVARCHAR(80)   NOT NULL,
-    Correo          NVARCHAR(120)  NOT NULL,
-    ContrasenaHash  VARCHAR(200)   NOT NULL,
-    FechaRegistro   DATETIME2(0)   NOT NULL CONSTRAINT DF_Usuarios_Fecha DEFAULT (SYSUTCDATETIME()),
-    CONSTRAINT PK_Usuarios PRIMARY KEY (UsuarioId),
-    CONSTRAINT UQ_Usuarios_Correo UNIQUE (Correo)
+CREATE TABLE usuarios (
+    usuario_id       SERIAL        PRIMARY KEY,
+    nombre           VARCHAR(80)   NOT NULL,
+    correo           VARCHAR(120)  NOT NULL,
+    contrasena_hash  VARCHAR(200)  NOT NULL,
+    fecha_registro   TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_usuarios_correo UNIQUE (correo)
 );
 
-CREATE TABLE dbo.Sesiones (
-    SesionId        INT IDENTITY(1,1) NOT NULL,
-    UsuarioId       INT           NOT NULL,
-    TokenHash       CHAR(64)      NOT NULL,
-    FechaCreacion   DATETIME2(0)  NOT NULL CONSTRAINT DF_Sesiones_Creacion DEFAULT (SYSUTCDATETIME()),
-    FechaExpiracion DATETIME2(0)  NOT NULL,
-    CONSTRAINT PK_Sesiones PRIMARY KEY (SesionId),
-    CONSTRAINT FK_Sesiones_Usuarios FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (UsuarioId) ON DELETE CASCADE,
-    CONSTRAINT UQ_Sesiones_Token UNIQUE (TokenHash)
+CREATE TABLE sesiones (
+    sesion_id         SERIAL       PRIMARY KEY,
+    usuario_id        INTEGER      NOT NULL,
+    token_hash        CHAR(64)     NOT NULL,
+    fecha_creacion    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    fecha_expiracion  TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT fk_sesiones_usuarios FOREIGN KEY (usuario_id) REFERENCES usuarios (usuario_id) ON DELETE CASCADE,
+    CONSTRAINT uq_sesiones_token UNIQUE (token_hash)
 );
 
-CREATE TABLE dbo.Favoritos (
-    UsuarioId       INT           NOT NULL,
-    ObraId          INT           NOT NULL,
-    FechaAgregado   DATETIME2(0)  NOT NULL CONSTRAINT DF_Favoritos_Fecha DEFAULT (SYSUTCDATETIME()),
-    CONSTRAINT PK_Favoritos PRIMARY KEY (UsuarioId, ObraId),
-    CONSTRAINT FK_Favoritos_Usuarios FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (UsuarioId) ON DELETE CASCADE,
-    CONSTRAINT FK_Favoritos_Obras FOREIGN KEY (ObraId) REFERENCES dbo.Obras (ObraId) ON DELETE CASCADE
+CREATE INDEX ix_sesiones_usuario ON sesiones (usuario_id);
+
+CREATE TABLE favoritos (
+    usuario_id      INTEGER      NOT NULL,
+    obra_id         INTEGER      NOT NULL,
+    fecha_agregado  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT pk_favoritos PRIMARY KEY (usuario_id, obra_id),
+    CONSTRAINT fk_favoritos_usuarios FOREIGN KEY (usuario_id) REFERENCES usuarios (usuario_id) ON DELETE CASCADE,
+    CONSTRAINT fk_favoritos_obras FOREIGN KEY (obra_id) REFERENCES obras (obra_id) ON DELETE CASCADE
 );
 
-CREATE TABLE dbo.Resenas (
-    ResenaId            INT IDENTITY(1,1) NOT NULL,
-    UsuarioId           INT            NOT NULL,
-    ObraId              INT            NOT NULL,
-    Puntuacion          TINYINT        NOT NULL,
-    Comentario          NVARCHAR(1000) NOT NULL,
-    FechaCreacion       DATETIME2(0)   NOT NULL CONSTRAINT DF_Resenas_Creacion DEFAULT (SYSUTCDATETIME()),
-    FechaActualizacion  DATETIME2(0)   NULL,
-    CONSTRAINT PK_Resenas PRIMARY KEY (ResenaId),
-    CONSTRAINT FK_Resenas_Usuarios FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (UsuarioId) ON DELETE CASCADE,
-    CONSTRAINT FK_Resenas_Obras FOREIGN KEY (ObraId) REFERENCES dbo.Obras (ObraId) ON DELETE CASCADE,
-    CONSTRAINT UQ_Resenas_Usuario_Obra UNIQUE (UsuarioId, ObraId),
-    CONSTRAINT CK_Resenas_Puntuacion CHECK (Puntuacion BETWEEN 1 AND 5)
+CREATE TABLE resenas (
+    resena_id            SERIAL         PRIMARY KEY,
+    usuario_id           INTEGER        NOT NULL,
+    obra_id              INTEGER        NOT NULL,
+    puntuacion           SMALLINT       NOT NULL,
+    comentario           VARCHAR(1000)  NOT NULL,
+    fecha_creacion       TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    fecha_actualizacion  TIMESTAMPTZ    NULL,
+    CONSTRAINT fk_resenas_usuarios FOREIGN KEY (usuario_id) REFERENCES usuarios (usuario_id) ON DELETE CASCADE,
+    CONSTRAINT fk_resenas_obras FOREIGN KEY (obra_id) REFERENCES obras (obra_id) ON DELETE CASCADE,
+    CONSTRAINT uq_resenas_usuario_obra UNIQUE (usuario_id, obra_id),
+    CONSTRAINT ck_resenas_puntuacion CHECK (puntuacion BETWEEN 1 AND 5)
 );
 
-CREATE INDEX IX_Resenas_Obra ON dbo.Resenas (ObraId);
+CREATE INDEX ix_resenas_obra ON resenas (obra_id);
 
-CREATE TABLE dbo.Planes (
-    PlanId          INT IDENTITY(1,1) NOT NULL,
-    Nombre          NVARCHAR(30)  NOT NULL,
-    Precio          DECIMAL(8,2)  NOT NULL,
-    DuracionDias    INT           NOT NULL,
-    Descripcion     NVARCHAR(200) NOT NULL,
-    CONSTRAINT PK_Planes PRIMARY KEY (PlanId),
-    CONSTRAINT UQ_Planes_Nombre UNIQUE (Nombre),
-    CONSTRAINT CK_Planes_Precio CHECK (Precio > 0),
-    CONSTRAINT CK_Planes_Duracion CHECK (DuracionDias > 0)
+CREATE TABLE planes (
+    plan_id        SERIAL        PRIMARY KEY,
+    nombre         VARCHAR(30)   NOT NULL,
+    precio         NUMERIC(8,2)  NOT NULL,
+    duracion_dias  INTEGER       NOT NULL,
+    descripcion    VARCHAR(200)  NOT NULL,
+    CONSTRAINT uq_planes_nombre UNIQUE (nombre),
+    CONSTRAINT ck_planes_precio CHECK (precio > 0),
+    CONSTRAINT ck_planes_duracion CHECK (duracion_dias > 0)
 );
 
-CREATE TABLE dbo.Compras (
-    CompraId        INT IDENTITY(1,1) NOT NULL,
-    UsuarioId       INT            NOT NULL,
-    TipoCompra      NVARCHAR(12)   NOT NULL,
-    ObraId          INT            NULL,
-    PlanId          INT            NULL,
-    Monto           DECIMAL(8,2)   NOT NULL,
-    MetodoPago      NVARCHAR(30)   NOT NULL,
-    Referencia      CHAR(12)       NOT NULL,
-    FechaCompra     DATETIME2(0)   NOT NULL CONSTRAINT DF_Compras_Fecha DEFAULT (SYSUTCDATETIME()),
-    CONSTRAINT PK_Compras PRIMARY KEY (CompraId),
-    CONSTRAINT FK_Compras_Usuarios FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (UsuarioId) ON DELETE CASCADE,
-    CONSTRAINT FK_Compras_Obras FOREIGN KEY (ObraId) REFERENCES dbo.Obras (ObraId),
-    CONSTRAINT FK_Compras_Planes FOREIGN KEY (PlanId) REFERENCES dbo.Planes (PlanId),
-    CONSTRAINT UQ_Compras_Referencia UNIQUE (Referencia),
-    CONSTRAINT CK_Compras_Tipo CHECK (
-        (TipoCompra = N'Individual' AND ObraId IS NOT NULL AND PlanId IS NULL) OR
-        (TipoCompra = N'Membresia' AND PlanId IS NOT NULL AND ObraId IS NULL)
+CREATE TABLE compras (
+    compra_id     SERIAL        PRIMARY KEY,
+    usuario_id    INTEGER       NOT NULL,
+    tipo_compra   VARCHAR(12)   NOT NULL,
+    obra_id       INTEGER       NULL,
+    plan_id       INTEGER       NULL,
+    monto         NUMERIC(8,2)  NOT NULL,
+    metodo_pago   VARCHAR(30)   NOT NULL,
+    referencia    CHAR(12)      NOT NULL,
+    fecha_compra  TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_compras_usuarios FOREIGN KEY (usuario_id) REFERENCES usuarios (usuario_id) ON DELETE CASCADE,
+    CONSTRAINT fk_compras_obras FOREIGN KEY (obra_id) REFERENCES obras (obra_id),
+    CONSTRAINT fk_compras_planes FOREIGN KEY (plan_id) REFERENCES planes (plan_id),
+    CONSTRAINT uq_compras_referencia UNIQUE (referencia),
+    CONSTRAINT ck_compras_tipo CHECK (
+        (tipo_compra = 'Individual' AND obra_id IS NOT NULL AND plan_id IS NULL) OR
+        (tipo_compra = 'Membresia' AND plan_id IS NOT NULL AND obra_id IS NULL)
     ),
-    CONSTRAINT CK_Compras_Monto CHECK (Monto >= 0)
+    CONSTRAINT ck_compras_monto CHECK (monto >= 0)
 );
 
-CREATE INDEX IX_Compras_Usuario ON dbo.Compras (UsuarioId, FechaCompra DESC);
+CREATE INDEX ix_compras_usuario ON compras (usuario_id, fecha_compra DESC);
 
-CREATE TABLE dbo.Membresias (
-    MembresiaId     INT IDENTITY(1,1) NOT NULL,
-    UsuarioId       INT           NOT NULL,
-    PlanId          INT           NOT NULL,
-    CompraId        INT           NOT NULL,
-    FechaInicio     DATETIME2(0)  NOT NULL,
-    FechaFin        DATETIME2(0)  NOT NULL,
-    CONSTRAINT PK_Membresias PRIMARY KEY (MembresiaId),
-    CONSTRAINT FK_Membresias_Usuarios FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (UsuarioId),
-    CONSTRAINT FK_Membresias_Planes FOREIGN KEY (PlanId) REFERENCES dbo.Planes (PlanId),
-    CONSTRAINT FK_Membresias_Compras FOREIGN KEY (CompraId) REFERENCES dbo.Compras (CompraId) ON DELETE CASCADE,
-    CONSTRAINT UQ_Membresias_Compra UNIQUE (CompraId),
-    CONSTRAINT CK_Membresias_Fechas CHECK (FechaFin > FechaInicio)
+CREATE TABLE membresias (
+    membresia_id  SERIAL       PRIMARY KEY,
+    usuario_id    INTEGER      NOT NULL,
+    plan_id       INTEGER      NOT NULL,
+    compra_id     INTEGER      NOT NULL,
+    fecha_inicio  TIMESTAMPTZ  NOT NULL,
+    fecha_fin     TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT fk_membresias_usuarios FOREIGN KEY (usuario_id) REFERENCES usuarios (usuario_id) ON DELETE CASCADE,
+    CONSTRAINT fk_membresias_planes FOREIGN KEY (plan_id) REFERENCES planes (plan_id),
+    CONSTRAINT fk_membresias_compras FOREIGN KEY (compra_id) REFERENCES compras (compra_id) ON DELETE CASCADE,
+    CONSTRAINT uq_membresias_compra UNIQUE (compra_id),
+    CONSTRAINT ck_membresias_fechas CHECK (fecha_fin > fecha_inicio)
 );
 
-CREATE INDEX IX_Membresias_Usuario ON dbo.Membresias (UsuarioId, FechaFin DESC);
-GO
+CREATE INDEX ix_membresias_usuario ON membresias (usuario_id, fecha_fin DESC);
 
-CREATE VIEW dbo.vw_ObrasResumen
-AS
+CREATE VIEW vw_obras_resumen AS
 SELECT
-    o.ObraId,
-    o.Titulo,
-    o.Tipo,
-    g.Nombre AS Genero,
-    o.Anio,
-    o.Duracion,
-    o.Director,
-    o.Clasificacion,
-    o.CalificacionCritica,
-    o.Imagen,
-    o.Destacado,
-    o.Sinopsis,
-    o.Precio,
-    (SELECT COUNT(*) FROM dbo.Trailers t WHERE t.ObraId = o.ObraId) AS TotalTrailers,
-    (SELECT COUNT(*) FROM dbo.Resenas r WHERE r.ObraId = o.ObraId) AS TotalResenas,
-    (SELECT CAST(AVG(CAST(r.Puntuacion AS DECIMAL(4,2))) AS DECIMAL(3,2)) FROM dbo.Resenas r WHERE r.ObraId = o.ObraId) AS PromedioResenas
-FROM dbo.Obras o
-INNER JOIN dbo.Generos g ON g.GeneroId = o.GeneroId;
-GO
+    o.obra_id,
+    o.titulo,
+    o.tipo,
+    g.nombre AS genero,
+    o.anio,
+    o.duracion,
+    o.director,
+    o.clasificacion,
+    o.calificacion_critica,
+    o.imagen,
+    o.destacado,
+    o.sinopsis,
+    o.precio,
+    (SELECT COUNT(*)::INT FROM trailers t WHERE t.obra_id = o.obra_id) AS total_trailers,
+    (SELECT COUNT(*)::INT FROM resenas r WHERE r.obra_id = o.obra_id) AS total_resenas,
+    (SELECT ROUND(AVG(r.puntuacion)::NUMERIC, 2) FROM resenas r WHERE r.obra_id = o.obra_id) AS promedio_resenas
+FROM obras o
+INNER JOIN generos g ON g.genero_id = o.genero_id;

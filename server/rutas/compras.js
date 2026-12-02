@@ -1,5 +1,5 @@
 const express = require("express");
-const { sql, consultar, enTransaccion } = require("../db");
+const { consultar, enTransaccion } = require("../db");
 const { validarCompra, ErrorHttp, METODOS_PAGO } = require("../validacion");
 const { requiereSesion } = require("../middleware/sesion");
 const { consultarAcceso } = require("../servicios/acceso");
@@ -8,45 +8,45 @@ const { generarReferencia } = require("../seguridad");
 const router = express.Router();
 
 router.get("/planes", async (req, res) => {
-  const { recordset } = await consultar(
-    "SELECT PlanId, Nombre, Precio, DuracionDias, Descripcion FROM dbo.Planes ORDER BY DuracionDias"
+  const { rows } = await consultar(
+    "SELECT plan_id, nombre, precio, duracion_dias, descripcion FROM planes ORDER BY duracion_dias"
   );
   res.json({
-    planes: recordset.map((p) => ({
-      id: p.PlanId,
-      nombre: p.Nombre,
-      precio: Number(p.Precio),
-      duracionDias: p.DuracionDias,
-      descripcion: p.Descripcion
+    planes: rows.map((p) => ({
+      id: p.plan_id,
+      nombre: p.nombre,
+      precio: Number(p.precio),
+      duracionDias: p.duracion_dias,
+      descripcion: p.descripcion
     })),
     metodosPago: METODOS_PAGO
   });
 });
 
 router.get("/compras", requiereSesion, async (req, res) => {
-  const { recordset } = await consultar(
-    `SELECT c.CompraId, c.TipoCompra, c.Monto, c.MetodoPago, c.Referencia, c.FechaCompra,
-            o.ObraId, o.Titulo, o.Imagen, o.Tipo,
-            p.Nombre AS PlanNombre, m.FechaInicio, m.FechaFin
-     FROM dbo.Compras c
-     LEFT JOIN dbo.Obras o ON o.ObraId = c.ObraId
-     LEFT JOIN dbo.Planes p ON p.PlanId = c.PlanId
-     LEFT JOIN dbo.Membresias m ON m.CompraId = c.CompraId
-     WHERE c.UsuarioId = @u
-     ORDER BY c.FechaCompra DESC, c.CompraId DESC`,
-    { u: [sql.Int, req.usuario.id] }
+  const { rows } = await consultar(
+    `SELECT c.compra_id, c.tipo_compra, c.monto, c.metodo_pago, c.referencia, c.fecha_compra,
+            o.obra_id, o.titulo, o.imagen, o.tipo,
+            p.nombre AS plan_nombre, m.fecha_inicio, m.fecha_fin
+     FROM compras c
+     LEFT JOIN obras o ON o.obra_id = c.obra_id
+     LEFT JOIN planes p ON p.plan_id = c.plan_id
+     LEFT JOIN membresias m ON m.compra_id = c.compra_id
+     WHERE c.usuario_id = $1
+     ORDER BY c.fecha_compra DESC, c.compra_id DESC`,
+    [req.usuario.id]
   );
 
   res.json(
-    recordset.map((c) => ({
-      id: c.CompraId,
-      tipo: c.TipoCompra,
-      monto: Number(c.Monto),
-      metodoPago: c.MetodoPago,
-      referencia: c.Referencia,
-      fecha: c.FechaCompra,
-      obra: c.ObraId ? { id: c.ObraId, titulo: c.Titulo, imagen: c.Imagen, tipo: c.Tipo } : null,
-      plan: c.PlanNombre ? { nombre: c.PlanNombre, inicio: c.FechaInicio, fin: c.FechaFin } : null
+    rows.map((c) => ({
+      id: c.compra_id,
+      tipo: c.tipo_compra,
+      monto: Number(c.monto),
+      metodoPago: c.metodo_pago,
+      referencia: c.referencia.trim(),
+      fecha: c.fecha_compra,
+      obra: c.obra_id ? { id: c.obra_id, titulo: c.titulo, imagen: c.imagen, tipo: c.tipo } : null,
+      plan: c.plan_nombre ? { nombre: c.plan_nombre, inicio: c.fecha_inicio, fin: c.fecha_fin } : null
     }))
   );
 });
@@ -56,11 +56,14 @@ router.post("/compras", requiereSesion, async (req, res) => {
   const usuarioId = req.usuario.id;
 
   const compra = await enTransaccion(async (q) => {
+    await q("SELECT usuario_id FROM usuarios WHERE usuario_id = $1 FOR UPDATE", [usuarioId]);
+
     if (datos.tipo === "Individual") {
-      const obra = await q("SELECT Titulo, Precio FROM dbo.Obras WITH (UPDLOCK) WHERE ObraId = @id", {
-        id: [sql.Int, datos.obraId]
-      });
-      if (obra.recordset.length === 0) throw new ErrorHttp(404, "La obra no existe");
+      const obra = await q(
+        "SELECT titulo, precio FROM obras WHERE obra_id = $1",
+        [datos.obraId]
+      );
+      if (obra.rows.length === 0) throw new ErrorHttp(404, "La obra no existe");
 
       const acceso = await consultarAcceso(q, usuarioId, datos.obraId);
       if (acceso.origen === "compra") {
@@ -71,109 +74,93 @@ router.post("/compras", requiereSesion, async (req, res) => {
       }
 
       const insertada = await q(
-        `INSERT INTO dbo.Compras (UsuarioId, TipoCompra, ObraId, Monto, MetodoPago, Referencia)
-         OUTPUT INSERTED.CompraId, INSERTED.FechaCompra, INSERTED.Referencia, INSERTED.Monto
-         VALUES (@u, N'Individual', @obraId, @monto, @metodo, @ref)`,
-        {
-          u: [sql.Int, usuarioId],
-          obraId: [sql.Int, datos.obraId],
-          monto: [sql.Decimal(8, 2), obra.recordset[0].Precio],
-          metodo: [sql.NVarChar(30), datos.metodoPago],
-          ref: [sql.Char(12), generarReferencia()]
-        }
+        `INSERT INTO compras (usuario_id, tipo_compra, obra_id, monto, metodo_pago, referencia)
+         VALUES ($1, 'Individual', $2, $3, $4, $5)
+         RETURNING compra_id, fecha_compra, referencia, monto`,
+        [usuarioId, datos.obraId, obra.rows[0].precio, datos.metodoPago, generarReferencia()]
       );
-      return { ...insertada.recordset[0], concepto: obra.recordset[0].Titulo };
+      return { ...insertada.rows[0], concepto: obra.rows[0].titulo };
     }
 
-    const plan = await q("SELECT Nombre, Precio, DuracionDias FROM dbo.Planes WHERE PlanId = @id", {
-      id: [sql.Int, datos.planId]
-    });
-    if (plan.recordset.length === 0) throw new ErrorHttp(404, "El plan no existe");
-    const { Nombre, Precio, DuracionDias } = plan.recordset[0];
+    const plan = await q(
+      "SELECT nombre, precio, duracion_dias FROM planes WHERE plan_id = $1",
+      [datos.planId]
+    );
+    if (plan.rows.length === 0) throw new ErrorHttp(404, "El plan no existe");
+    const { nombre, precio, duracion_dias: duracionDias } = plan.rows[0];
 
     const vigente = await q(
-      `SELECT MAX(FechaFin) AS Hasta FROM dbo.Membresias WITH (UPDLOCK, HOLDLOCK)
-       WHERE UsuarioId = @u AND FechaFin > SYSUTCDATETIME()`,
-      { u: [sql.Int, usuarioId] }
+      `SELECT MAX(fecha_fin) AS hasta FROM membresias
+       WHERE usuario_id = $1 AND fecha_fin > NOW()`,
+      [usuarioId]
     );
-    const inicio = vigente.recordset[0].Hasta || new Date();
-    const fin = new Date(new Date(inicio).getTime() + DuracionDias * 24 * 60 * 60 * 1000);
+    const inicio = vigente.rows[0].hasta ? new Date(vigente.rows[0].hasta) : new Date();
+    const fin = new Date(inicio.getTime() + duracionDias * 24 * 60 * 60 * 1000);
 
     const insertada = await q(
-      `INSERT INTO dbo.Compras (UsuarioId, TipoCompra, PlanId, Monto, MetodoPago, Referencia)
-       OUTPUT INSERTED.CompraId, INSERTED.FechaCompra, INSERTED.Referencia, INSERTED.Monto
-       VALUES (@u, N'Membresia', @planId, @monto, @metodo, @ref)`,
-      {
-        u: [sql.Int, usuarioId],
-        planId: [sql.Int, datos.planId],
-        monto: [sql.Decimal(8, 2), Precio],
-        metodo: [sql.NVarChar(30), datos.metodoPago],
-        ref: [sql.Char(12), generarReferencia()]
-      }
+      `INSERT INTO compras (usuario_id, tipo_compra, plan_id, monto, metodo_pago, referencia)
+       VALUES ($1, 'Membresia', $2, $3, $4, $5)
+       RETURNING compra_id, fecha_compra, referencia, monto`,
+      [usuarioId, datos.planId, precio, datos.metodoPago, generarReferencia()]
     );
-    const fila = insertada.recordset[0];
+    const fila = insertada.rows[0];
 
     await q(
-      `INSERT INTO dbo.Membresias (UsuarioId, PlanId, CompraId, FechaInicio, FechaFin)
-       VALUES (@u, @planId, @compraId, @inicio, @fin)`,
-      {
-        u: [sql.Int, usuarioId],
-        planId: [sql.Int, datos.planId],
-        compraId: [sql.Int, fila.CompraId],
-        inicio: [sql.DateTime2(0), new Date(inicio)],
-        fin: [sql.DateTime2(0), fin]
-      }
+      `INSERT INTO membresias (usuario_id, plan_id, compra_id, fecha_inicio, fecha_fin)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [usuarioId, datos.planId, fila.compra_id, inicio, fin]
     );
 
-    return { ...fila, concepto: "Membresía " + Nombre, vigenciaHasta: fin };
+    return { ...fila, concepto: "Membresía " + nombre, vigenciaHasta: fin };
   });
 
   res.status(201).json({
-    id: compra.CompraId,
-    referencia: compra.Referencia,
-    monto: Number(compra.Monto),
-    fecha: compra.FechaCompra,
+    id: compra.compra_id,
+    referencia: compra.referencia.trim(),
+    monto: Number(compra.monto),
+    fecha: compra.fecha_compra,
     concepto: compra.concepto,
     vigenciaHasta: compra.vigenciaHasta || null
   });
 });
 
 router.get("/cuenta", requiereSesion, async (req, res) => {
-  const u = { u: [sql.Int, req.usuario.id] };
+  const uid = [req.usuario.id];
 
   const membresia = await consultar(
-    `SELECT TOP 1 p.Nombre, m.FechaFin,
-            (SELECT MIN(FechaInicio) FROM dbo.Membresias WHERE UsuarioId = @u AND FechaFin > SYSUTCDATETIME()) AS Desde,
-            (SELECT MAX(FechaFin) FROM dbo.Membresias WHERE UsuarioId = @u) AS Hasta
-     FROM dbo.Membresias m
-     INNER JOIN dbo.Planes p ON p.PlanId = m.PlanId
-     WHERE m.UsuarioId = @u AND m.FechaInicio <= SYSUTCDATETIME() AND m.FechaFin > SYSUTCDATETIME()
-     ORDER BY m.FechaFin DESC`,
-    u
+    `SELECT p.nombre,
+            (SELECT MIN(fecha_inicio) FROM membresias WHERE usuario_id = $1 AND fecha_fin > NOW()) AS desde,
+            (SELECT MAX(fecha_fin) FROM membresias WHERE usuario_id = $1 AND fecha_fin > NOW()) AS hasta
+     FROM membresias m
+     INNER JOIN planes p ON p.plan_id = m.plan_id
+     WHERE m.usuario_id = $1 AND m.fecha_inicio <= NOW() AND m.fecha_fin > NOW()
+     ORDER BY m.fecha_fin DESC
+     LIMIT 1`,
+    uid
   );
 
   const biblioteca = await consultar(
-    "SELECT DISTINCT ObraId FROM dbo.Compras WHERE UsuarioId = @u AND ObraId IS NOT NULL",
-    u
+    "SELECT DISTINCT obra_id FROM compras WHERE usuario_id = $1 AND obra_id IS NOT NULL",
+    uid
   );
 
   const resumen = await consultar(
     `SELECT
-       (SELECT COUNT(*) FROM dbo.Compras WHERE UsuarioId = @u) AS TotalCompras,
-       (SELECT COALESCE(SUM(Monto), 0) FROM dbo.Compras WHERE UsuarioId = @u) AS TotalGastado,
-       (SELECT COUNT(*) FROM dbo.Resenas WHERE UsuarioId = @u) AS TotalResenas`,
-    u
+       (SELECT COUNT(*)::INT FROM compras WHERE usuario_id = $1) AS total_compras,
+       (SELECT COALESCE(SUM(monto), 0) FROM compras WHERE usuario_id = $1) AS total_gastado,
+       (SELECT COUNT(*)::INT FROM resenas WHERE usuario_id = $1) AS total_resenas`,
+    uid
   );
 
-  const m = membresia.recordset[0];
-  const r = resumen.recordset[0];
+  const m = membresia.rows[0];
+  const r = resumen.rows[0];
   res.json({
     usuario: req.usuario,
-    membresia: m ? { plan: m.Nombre, desde: m.Desde, hasta: m.Hasta } : null,
-    biblioteca: biblioteca.recordset.map((fila) => fila.ObraId),
-    totalCompras: r.TotalCompras,
-    totalGastado: Number(r.TotalGastado),
-    totalResenas: r.TotalResenas
+    membresia: m ? { plan: m.nombre, desde: m.desde, hasta: m.hasta } : null,
+    biblioteca: biblioteca.rows.map((fila) => fila.obra_id),
+    totalCompras: r.total_compras,
+    totalGastado: Number(r.total_gastado),
+    totalResenas: r.total_resenas
   });
 });
 

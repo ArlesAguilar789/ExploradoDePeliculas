@@ -1,28 +1,57 @@
 const fs = require("fs");
 const path = require("path");
-const { sql, construirConfiguracion } = require("../db");
+const { Client } = require("pg");
+const config = require("../config");
+const { construirConfiguracion } = require("../db");
 
 const archivos = ["01_esquema.sql", "02_datos.sql"];
 const carpeta = path.join(__dirname, "..", "..", "database");
 
-async function ejecutar() {
-  const pool = await new sql.ConnectionPool({
-    ...construirConfiguracion("master"),
-    pool: { min: 1, max: 1 }
-  }).connect();
+function validarNombreBD(nombre) {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(nombre)) {
+    throw new Error(`Nombre de base de datos no válido: "${nombre}"`);
+  }
+  return nombre;
+}
 
-  for (const archivo of archivos) {
-    const contenido = fs.readFileSync(path.join(carpeta, archivo), "utf8").replace(/^﻿/, "");
-    const lotes = contenido.split(/^\s*GO\s*$/im).map((l) => l.trim()).filter(Boolean);
-
-    for (const lote of lotes) {
-      await pool.request().batch(lote);
+async function asegurarBaseDatos(nombreBD) {
+  const admin = new Client(construirConfiguracion("postgres"));
+  await admin.connect();
+  try {
+    const { rows } = await admin.query(
+      "SELECT 1 FROM pg_database WHERE datname = $1",
+      [nombreBD]
+    );
+    if (rows.length === 0) {
+      await admin.query(`CREATE DATABASE "${nombreBD}" WITH ENCODING 'UTF8'`);
+      console.log(`Base de datos "${nombreBD}" creada`);
+    } else {
+      console.log(`Base de datos "${nombreBD}" encontrada`);
     }
-    console.log(`${archivo}: ${lotes.length} lotes ejecutados`);
+  } finally {
+    await admin.end();
+  }
+}
+
+async function ejecutar() {
+  const nombreBD = validarNombreBD(config.db.nombre);
+  await asegurarBaseDatos(nombreBD);
+
+  const cliente = new Client(construirConfiguracion(nombreBD));
+  await cliente.connect();
+  try {
+    for (const archivo of archivos) {
+      const contenido = fs
+        .readFileSync(path.join(carpeta, archivo), "utf8")
+        .replace(/^\uFEFF/, "");
+      await cliente.query(contenido);
+      console.log(`${archivo}: ejecutado correctamente`);
+    }
+  } finally {
+    await cliente.end();
   }
 
-  await pool.close();
-  console.log("Base de datos lista");
+  console.log(`Base de datos "${nombreBD}" lista`);
 }
 
 ejecutar().catch((error) => {

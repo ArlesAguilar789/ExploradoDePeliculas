@@ -1,5 +1,5 @@
 const config = require("../config");
-const { sql, consultar } = require("../db");
+const { consultar } = require("../db");
 const { leerCookies, hashToken, generarToken } = require("../seguridad");
 const { ErrorHttp } = require("../validacion");
 
@@ -10,23 +10,23 @@ async function cargarUsuario(req, res, next) {
   const token = leerCookies(req.headers.cookie)[config.sesion.cookie];
   if (!token) return next();
 
-  const { recordset } = await consultar(
-    `SELECT u.UsuarioId, u.Nombre, u.Correo, u.FechaRegistro, s.SesionId
-     FROM dbo.Sesiones s
-     INNER JOIN dbo.Usuarios u ON u.UsuarioId = s.UsuarioId
-     WHERE s.TokenHash = @tokenHash AND s.FechaExpiracion > SYSUTCDATETIME()`,
-    { tokenHash: [sql.Char(64), hashToken(token)] }
+  const { rows } = await consultar(
+    `SELECT u.usuario_id, u.nombre, u.correo, u.fecha_registro, s.sesion_id
+     FROM sesiones s
+     INNER JOIN usuarios u ON u.usuario_id = s.usuario_id
+     WHERE s.token_hash = $1 AND s.fecha_expiracion > NOW()`,
+    [hashToken(token)]
   );
 
-  if (recordset.length > 0) {
-    const fila = recordset[0];
+  if (rows.length > 0) {
+    const fila = rows[0];
     req.usuario = {
-      id: fila.UsuarioId,
-      nombre: fila.Nombre,
-      correo: fila.Correo,
-      fechaRegistro: fila.FechaRegistro
+      id: fila.usuario_id,
+      nombre: fila.nombre,
+      correo: fila.correo,
+      fechaRegistro: fila.fecha_registro
     };
-    req.sesionId = fila.SesionId;
+    req.sesionId = fila.sesion_id;
   } else {
     limpiarCookie(res);
   }
@@ -46,14 +46,14 @@ async function abrirSesion(res, usuarioId) {
   const expira = new Date(Date.now() + config.sesion.diasDuracion * MS_POR_DIA);
 
   await consultar(
-    `DELETE FROM dbo.Sesiones WHERE UsuarioId = @usuarioId AND FechaExpiracion <= SYSUTCDATETIME();
-     INSERT INTO dbo.Sesiones (UsuarioId, TokenHash, FechaExpiracion)
-     VALUES (@usuarioId, @tokenHash, @expira);`,
-    {
-      usuarioId: [sql.Int, usuarioId],
-      tokenHash: [sql.Char(64), hashToken(token)],
-      expira: [sql.DateTime2(0), expira]
-    }
+    "DELETE FROM sesiones WHERE usuario_id = $1 AND fecha_expiracion <= NOW()",
+    [usuarioId]
+  );
+
+  await consultar(
+    `INSERT INTO sesiones (usuario_id, token_hash, fecha_expiracion)
+     VALUES ($1, $2, $3)`,
+    [usuarioId, hashToken(token), expira]
   );
 
   res.cookie(config.sesion.cookie, token, {
@@ -66,9 +66,7 @@ async function abrirSesion(res, usuarioId) {
 
 async function cerrarSesion(req, res) {
   if (req.sesionId) {
-    await consultar("DELETE FROM dbo.Sesiones WHERE SesionId = @id", {
-      id: [sql.Int, req.sesionId]
-    });
+    await consultar("DELETE FROM sesiones WHERE sesion_id = $1", [req.sesionId]);
   }
   limpiarCookie(res);
 }

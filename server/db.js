@@ -1,81 +1,68 @@
+const { Pool } = require("pg");
 const config = require("./config");
 
-const usaWindowsAuth = !config.db.usuario;
-const sql = usaWindowsAuth ? require("mssql/msnodesqlv8") : require("mssql");
-
-function construirConfiguracion(baseDatos) {
-  if (usaWindowsAuth) {
-    return {
-      connectionString:
-        `Driver={${config.db.driverOdbc}};` +
-        `Server=${config.db.servidor};` +
-        `Database=${baseDatos};` +
-        "Trusted_Connection=yes;"
-    };
-  }
-
-  const [servidor, instancia] = config.db.servidor.split("\\");
+function construirConfiguracion(baseDatos = config.db.nombre) {
   return {
-    server: servidor === "." ? "localhost" : servidor,
+    host: config.db.host,
+    port: config.db.puerto,
     database: baseDatos,
     user: config.db.usuario,
     password: config.db.contrasena,
-    port: config.db.puerto,
-    options: {
-      instanceName: config.db.puerto ? undefined : instancia,
-      encrypt: false,
-      trustServerCertificate: true
-    }
+    ssl: config.db.ssl ? { rejectUnauthorized: false } : false
   };
 }
 
-let poolPromesa = null;
+let pool = null;
 
-function obtenerPool() {
-  if (!poolPromesa) {
-    const pool = new sql.ConnectionPool(construirConfiguracion(config.db.nombre));
-    poolPromesa = pool.connect().catch((error) => {
-      poolPromesa = null;
+async function obtenerPool() {
+  if (!pool) {
+    const candidato = new Pool(construirConfiguracion());
+    try {
+      await candidato.query("SELECT 1");
+      pool = candidato;
+    } catch (error) {
+      await candidato.end().catch(() => {});
       throw error;
-    });
+    }
   }
-  return poolPromesa;
+  return pool;
 }
 
-function aplicarParametros(peticion, parametros) {
-  for (const [nombre, [tipo, valor]] of Object.entries(parametros)) {
-    peticion.input(nombre, tipo, valor);
-  }
-  return peticion;
-}
-
-async function consultar(texto, parametros = {}) {
-  const pool = await obtenerPool();
-  const peticion = aplicarParametros(pool.request(), parametros);
-  return peticion.query(texto);
+async function consultar(texto, valores = []) {
+  const activo = await obtenerPool();
+  return activo.query(texto, valores);
 }
 
 async function enTransaccion(trabajo) {
-  const pool = await obtenerPool();
-  const transaccion = new sql.Transaction(pool);
-  await transaccion.begin();
-  const consultarEnTx = (texto, parametros = {}) =>
-    aplicarParametros(new sql.Request(transaccion), parametros).query(texto);
+  const activo = await obtenerPool();
+  const cliente = await activo.connect();
+  const consultarEnTx = (texto, valores = []) => cliente.query(texto, valores);
 
   try {
+    await cliente.query("BEGIN");
     const resultado = await trabajo(consultarEnTx);
-    await transaccion.commit();
+    await cliente.query("COMMIT");
     return resultado;
   } catch (error) {
-    await transaccion.rollback().catch(() => {});
+    await cliente.query("ROLLBACK").catch(() => {});
     throw error;
+  } finally {
+    cliente.release();
+  }
+}
+
+async function cerrarPool() {
+  if (pool) {
+    const actual = pool;
+    pool = null;
+    await actual.end();
   }
 }
 
 module.exports = {
-  sql,
   obtenerPool,
   consultar,
   enTransaccion,
+  cerrarPool,
   construirConfiguracion
 };

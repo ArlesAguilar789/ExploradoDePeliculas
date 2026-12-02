@@ -71,7 +71,7 @@
 
       <div v-else-if="errorCatalogo" class="empty-catalog-state">
         <h3 class="empty-state-title">No pudimos cargar el catálogo</h3>
-        <p class="empty-state-text">{{ errorCatalogo }}. Verifica que el servidor y SQL Server estén encendidos.</p>
+        <p class="empty-state-text">{{ errorCatalogo }}. Verifica que el servidor y PostgreSQL estén encendidos.</p>
         <button type="button" class="reset-action-btn" @click="cargarCatalogo">Reintentar</button>
       </div>
 
@@ -417,7 +417,7 @@
     <footer class="site-footer">
       <div class="site-footer-inner footer-inner">
         <span>Big Cinema — Explorador de películas y series</span>
-        <span>Vue.js 3 · Node.js + Express · SQL Server</span>
+        <span>Vue.js 3 · Node.js + Express · PostgreSQL</span>
       </div>
     </footer>
   </div>

@@ -79,7 +79,7 @@ function direccionesLocales() {
 obtenerPool()
   .then(() => {
     app.listen(config.puerto, config.host, () => {
-      console.log(`Big Cinema conectado a ${config.db.nombre} en ${config.db.servidor}`);
+      console.log(`Big Cinema conectado a PostgreSQL (${config.db.nombre}) en ${config.db.host}:${config.db.puerto}`);
       console.log(`  Este equipo:   http://localhost:${config.puerto}`);
       for (const ip of direccionesLocales()) {
         console.log(`  En tu red:     http://${ip}:${config.puerto}`);
@@ -87,7 +87,7 @@ obtenerPool()
     });
   })
   .catch((error) => {
-    console.error("No se pudo conectar a SQL Server:", error.message);
-    console.error("Revisa DB_SERVER y que la base esté creada (npm run db:init).");
+    console.error("No se pudo conectar a PostgreSQL:", error.message);
+    console.error("Revisa DB_HOST, DB_USER, DB_PASSWORD y ejecuta npm run db:init.");
     process.exit(1);
   });

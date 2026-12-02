@@ -1,25 +1,21 @@
-const { sql } = require("../db");
-
 async function consultarAcceso(consultarFn, usuarioId, obraId) {
-  const { recordset } = await consultarFn(
+  const { rows } = await consultarFn(
     `SELECT
-        (SELECT TOP 1 FechaCompra FROM dbo.Compras
-          WHERE UsuarioId = @usuarioId AND ObraId = @obraId
-          ORDER BY FechaCompra) AS FechaCompra,
-        (SELECT MAX(FechaFin) FROM dbo.Membresias
-          WHERE UsuarioId = @usuarioId AND FechaFin > SYSUTCDATETIME()) AS MembresiaHasta`,
-    {
-      usuarioId: [sql.Int, usuarioId],
-      obraId: [sql.Int, obraId]
-    }
+        (SELECT fecha_compra FROM compras
+          WHERE usuario_id = $1 AND obra_id = $2
+          ORDER BY fecha_compra ASC
+          LIMIT 1) AS fecha_compra,
+        (SELECT MAX(fecha_fin) FROM membresias
+          WHERE usuario_id = $1 AND fecha_fin > NOW()) AS membresia_hasta`,
+    [usuarioId, obraId]
   );
 
-  const fila = recordset[0];
-  if (fila.FechaCompra) {
-    return { tieneAcceso: true, origen: "compra", desde: fila.FechaCompra };
+  const fila = rows[0];
+  if (fila.fecha_compra) {
+    return { tieneAcceso: true, origen: "compra", desde: fila.fecha_compra };
   }
-  if (fila.MembresiaHasta) {
-    return { tieneAcceso: true, origen: "membresia", hasta: fila.MembresiaHasta };
+  if (fila.membresia_hasta) {
+    return { tieneAcceso: true, origen: "membresia", hasta: fila.membresia_hasta };
   }
   return { tieneAcceso: false, origen: null };
 }

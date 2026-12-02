@@ -1,5 +1,5 @@
 const express = require("express");
-const { sql, consultar } = require("../db");
+const { consultar } = require("../db");
 const { validarIdRuta, ErrorHttp } = require("../validacion");
 const { requiereSesion } = require("../middleware/sesion");
 
@@ -7,11 +7,11 @@ const router = express.Router();
 router.use(requiereSesion);
 
 async function idsFavoritos(usuarioId) {
-  const { recordset } = await consultar(
-    "SELECT ObraId FROM dbo.Favoritos WHERE UsuarioId = @u ORDER BY FechaAgregado DESC",
-    { u: [sql.Int, usuarioId] }
+  const { rows } = await consultar(
+    "SELECT obra_id FROM favoritos WHERE usuario_id = $1 ORDER BY fecha_agregado DESC",
+    [usuarioId]
   );
-  return recordset.map((fila) => fila.ObraId);
+  return rows.map((fila) => fila.obra_id);
 }
 
 router.get("/", async (req, res) => {
@@ -21,17 +21,16 @@ router.get("/", async (req, res) => {
 router.post("/:obraId", async (req, res) => {
   const obraId = validarIdRuta(req.params.obraId);
 
-  const existe = await consultar("SELECT 1 FROM dbo.Obras WHERE ObraId = @id", {
-    id: [sql.Int, obraId]
-  });
-  if (existe.recordset.length === 0) {
+  const existe = await consultar("SELECT 1 FROM obras WHERE obra_id = $1", [obraId]);
+  if (existe.rows.length === 0) {
     throw new ErrorHttp(404, "La obra no existe");
   }
 
   await consultar(
-    `IF NOT EXISTS (SELECT 1 FROM dbo.Favoritos WHERE UsuarioId = @u AND ObraId = @o)
-       INSERT INTO dbo.Favoritos (UsuarioId, ObraId) VALUES (@u, @o)`,
-    { u: [sql.Int, req.usuario.id], o: [sql.Int, obraId] }
+    `INSERT INTO favoritos (usuario_id, obra_id)
+     VALUES ($1, $2)
+     ON CONFLICT (usuario_id, obra_id) DO NOTHING`,
+    [req.usuario.id, obraId]
   );
 
   res.status(201).json(await idsFavoritos(req.usuario.id));
@@ -39,17 +38,15 @@ router.post("/:obraId", async (req, res) => {
 
 router.delete("/:obraId", async (req, res) => {
   const obraId = validarIdRuta(req.params.obraId);
-  await consultar("DELETE FROM dbo.Favoritos WHERE UsuarioId = @u AND ObraId = @o", {
-    u: [sql.Int, req.usuario.id],
-    o: [sql.Int, obraId]
-  });
+  await consultar(
+    "DELETE FROM favoritos WHERE usuario_id = $1 AND obra_id = $2",
+    [req.usuario.id, obraId]
+  );
   res.json(await idsFavoritos(req.usuario.id));
 });
 
 router.delete("/", async (req, res) => {
-  await consultar("DELETE FROM dbo.Favoritos WHERE UsuarioId = @u", {
-    u: [sql.Int, req.usuario.id]
-  });
+  await consultar("DELETE FROM favoritos WHERE usuario_id = $1", [req.usuario.id]);
   res.json([]);
 });
 
