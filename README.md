@@ -1,86 +1,118 @@
-# Big Cinema — Archivo y Explorador Audiovisual
+# Big Cinema — Explorador de películas y series
 
-Aplicación web interactiva desarrollada con **Vue.js 3** para la exploración, filtrado, consulta de fichas técnicas, proyección de tráilers por temporada y gestión de colecciones personales de películas y series.
+Proyecto final de Programación Web (Unidad 4 — Parte I). El explorador desarrollado en **Vue.js 3** obtiene y persiste toda su información mediante un backend en **Node.js + Express** conectado a **PostgreSQL**. Ya no existen arreglos locales: catálogo, tráilers, usuarios, sesiones, favoritos, reseñas, compras y membresías viven en la base de datos relacional.
 
----
+## Qué incluye
 
-## Descripción General
+- Registro e inicio de sesión con contraseña cifrada (`crypto.scrypt` + sal aleatoria) y sesión en cookie `HttpOnly` + `SameSite=Lax`.
+- Consulta, búsqueda insensible a mayúsculas y acentos (`unaccent` + `ILIKE`), y filtrado por tipo y género ejecutados en el servidor.
+- Ficha técnica con tráilers por temporada.
+- Compra simulada individual o por membresía mensual/anual con historial por usuario y control transaccional (`FOR UPDATE`).
+- Reseñas de 1 a 5 estrellas (una por usuario y obra, editable y eliminable) con promedio y distribución.
+- Favoritos persistidos por cuenta y aislamiento estricto de datos privados entre usuarios.
+- Accesible desde otros dispositivos en la misma red local.
 
-**Big Cinema** es una cinemateca digital diseñada bajo una dirección de arte editorial inspirada en publicaciones impresas de cine y plataformas de curaduría audiovisual de autor. La interfaz prioriza la jerarquía tipográfica mediante el contraste entre *Instrument Serif* y *Plus Jakarta Sans*, el uso de una paleta oscura de carbón cálido con acentos en oro viejo y bermellón cinematográfico, y la ausencia de ruido visual.
+## Requisitos
 
-El catálogo integrado consta de **37 obras** seleccionadas —**19 películas** y **18 series**— con pósters locales, sinopsis narrativas redactadas con enfoque editorial, métricas actualizadas de episodios y temporadas, y un módulo de proyección audiovisual que incorpora los tráilers oficiales de cada película y de cada una de las temporadas de las series del archivo.
+- **Node.js** 18 o superior
+- **PostgreSQL** 14 o superior (probado con PostgreSQL 18) con la extensión estándar `unaccent`
 
----
+## Instalación y ejecución
 
-## Características Principales
+1. Crea el archivo `.env` a partir de `.env.example` y coloca tus credenciales de PostgreSQL:
 
-### 1. Portada Editorial Interactiva
-- Vitrina principal con iluminación ambiental dinámica generada a partir del póster de la obra seleccionada.
-- Acceso directo para iniciar la reproducción del tráiler oficial, abrir la ficha técnica extendida o guardar la obra en la lista de favoritos.
-- Riel inferior de selección rápida con 5 obras destacadas del archivo para alternar la portada en tiempo real.
-
-### 2. Búsqueda Reactiva e Instantánea
-- Campo de búsqueda conectado mediante `v-model` con filtrado inmediato por título, género, año de estreno, palabras clave de la sinopsis o estado de favoritos.
-- Atajo de teclado global con la tecla `/` para enfocar el buscador desde cualquier punto de la interfaz y `Esc` para limpiar la consulta activa.
-- Sugerencias rápidas interactivas cuando no existe una búsqueda en curso.
-
-### 3. Sistema de Filtrado Combinado y Ordenamiento
-- **Control segmentado de formato**: alternancia instantánea entre *Todo el archivo*, *Películas* y *Series* con contadores dinámicos.
-- **Riel de géneros**: píldoras interactivas para los géneros del catálogo con cálculo reactivo de coincidencias según el formato y la búsqueda activa.
-- **Selector de ordenamiento**: organización por relevancia de archivo, mejor calificación, estreno más reciente, más antiguos y orden alfabético.
-- **Banda de diagnóstico**: resumen de filtros aplicados con eliminación individual o restablecimiento global en un solo clic.
-
-### 4. Reproductor de Tráilers por Temporada y Ficha Técnica Modal
-- **Módulo de proyección audiovisual 16:9**: reproductor integrado de YouTube dentro de la ventana modal de cada título.
-- **Selector de temporadas para series**: cada serie dispone de pestañas individuales para todas sus temporadas —por ejemplo, las 5 temporadas de *Breaking Bad*, las 6 de *Better Call Saul*, las 8 de *Game of Thrones*, las 9 de *Dexter*, las 11 de *The Walking Dead* o las 4 de *Kaguya-sama: Love is War*— permitiendo reproducir el tráiler oficial correspondiente a cada entrega.
-- **Modo dual de reproducción**: vista previa con carátula de alta definición, reproducción embebida directa y botón de proyección en ventana de cine independiente para garantizar compatibilidad absoluta tanto en servidores web como al abrir el archivo localmente mediante `file://`.
-- **Navegación por teclado**: teclas de flecha izquierda y derecha para recorrer el catálogo sin salir de la ventana modal, y cierre rápido con `Esc`.
-- **Obras relacionadas**: sugerencias automáticas del mismo género dentro de la ficha técnica.
-
-### 5. Colección Personal de Favoritos con Persistencia Local
-- Marcado y desmarcado de obras favoritas desde cualquier tarjeta del catálogo, desde la portada editorial o desde la ficha técnica modal.
-- Almacenamiento persistente en el navegador mediante `localStorage` bajo la clave `cinespot_favoritos`.
-- Sección dedicada de acceso rápido con contador en la cabecera y opción para vaciar la lista.
-
----
-
-## Estructura del Proyecto
-
-```text
-explorador-peliculas/
-├── index.html                      # Documento raíz y maquetación principal de la aplicación
-├── README.md                       # Documentación técnica y funcional del proyecto
-├── img/                            # Archivo local de 37 pósters en formato vertical
-└── src/
-    ├── app.js                      # Instancia raíz de Vue 3, estado reactivo y propiedades computadas
-    ├── components/
-    │   ├── SearchBar.js            # Buscador reactivo con atajos de teclado y sugerencias
-    │   ├── FilterToolbar.js        # Barra de herramientas de formato, géneros y ordenamiento
-    │   ├── MediaCard.js            # Tarjeta de catálogo con póster, favoritos y velo de sinopsis
-    │   └── DetailModal.js          # Ficha técnica modal y reproductor de tráilers por temporada
-    ├── data/
-    │   └── catalogo.js             # Base de datos local con 37 obras y tráilers por temporada
-    └── styles/
-        └── main.css                # Sistema de diseño editorial, variables CSS y adaptabilidad móvil
+```bash
+copy .env.example .env
 ```
 
----
+2. Instala dependencias, crea e inicializa la base de datos dedicada `bigcinema`, y arranca el servidor:
 
-## Conceptos de Vue.js 3 Implementados
+```bash
+npm install
+npm run db:init
+npm start
+```
 
-- **Estado reactivo con `ref`**: control de búsqueda, formato activo, género seleccionado, criterio de ordenamiento, obra destacada en portada, ventana modal y conjunto de identificadores favoritos.
-- **Propiedades computadas con `computed`**: encadenamiento de filtros de búsqueda, formato, género y ordenamiento en `catalogoFiltrado`, además del cálculo de métricas del catálogo y obras relacionadas.
-- **Observadores con `watch`**: sincronización del bloqueo de desplazamiento del documento cuando la ficha técnica modal se encuentra abierta.
-- **Ciclo de vida con `onMounted` y `onBeforeUnmount`**: lectura inicial de `localStorage` y registro de oyentes de teclado globales.
-- **Comunicación entre componentes**: flujo de datos descendente mediante `props` tipadas y emisión de eventos hacia la raíz mediante `emits` (`toggle-favorito`, `seleccionar-item`, `filtrar-genero`, `update:modelValue`).
-- **Directivas declarativas**: uso extensivo de `v-for` con `:key` única, `v-if` / `v-else-if` / `v-else`, `v-model`, `:class` dinámico y modificadores de eventos como `@click.stop` y `@click.self`.
+> `npm run db:init` crea la base de datos `bigcinema` si no existe (sin tocar ninguna otra base de datos de tu instancia) y ejecuta `database/01_esquema.sql` y `database/02_datos.sql`. Volver a correrlo reinicia las tablas de `bigcinema`.
 
----
+También puedes ejecutar los scripts manualmente desde `psql` o **pgAdmin 4**:
 
-## Instrucciones de Ejecución
+```bash
+psql -U postgres -c "CREATE DATABASE bigcinema;"
+psql -U postgres -d bigcinema -f database/01_esquema.sql
+psql -U postgres -d bigcinema -f database/02_datos.sql
+```
 
-La aplicación está construida sin dependencias de compilación externas para permitir su ejecución inmediata en cualquier entorno:
+Al iniciar el servidor verás las direcciones disponibles:
 
-1. Clonar o descargar el repositorio en el equipo local.
-2. Abrir el archivo `index.html` directamente en cualquier navegador web moderno o servir la carpeta mediante una extensión como **Live Server** en Visual Studio Code.
-3. Para reproducir los tráilers embebidos dentro del cuadro modal sin restricciones de origen de YouTube, se recomienda abrir el proyecto con un servidor local HTTP como Live Server o `npx serve .`. Si se ejecuta directamente con doble clic sobre `index.html`, el reproductor incluye además el botón **Proyectar en YouTube** que abre la ventana dedicada de reproducción sin restricciones.
+```text
+Big Cinema conectado a PostgreSQL (bigcinema) en localhost:5432
+  Este equipo:   http://localhost:3000
+  En tu red:     http://192.168.x.x:3000
+```
+
+## Configuración (`.env`)
+
+| Variable | Default | Uso |
+|---|---|---|
+| `PORT` | `3000` | Puerto HTTP del servidor Express |
+| `DB_HOST` | `localhost` | Host de PostgreSQL |
+| `DB_PORT` | `5432` | Puerto de PostgreSQL |
+| `DB_NAME` | `bigcinema` | Nombre de la base de datos dedicada |
+| `DB_USER` | `postgres` | Usuario de PostgreSQL |
+| `DB_PASSWORD` | *(vacío)* | Contraseña del usuario de PostgreSQL |
+| `DB_SSL` | `false` | Activar SSL si se conecta a un servidor remoto |
+
+## Base de datos
+
+- `database/01_esquema.sql` — habilita `unaccent` y crea las 10 tablas, claves primarias/foráneas, restricciones `CHECK`/`UNIQUE`, índices y la vista `vw_obras_resumen`.
+- `database/02_datos.sql` — inserta 11 géneros, 37 obras, 101 tráilers y los 2 planes de membresía (Mensual y Anual).
+- `database/diagrama-er.png` (y `.svg`) — diagrama entidad-relación actualizado para PostgreSQL.
+- `docs/Entrega_T4_BigCinema.md` — documento breve listo para la entrega en Teams.
+
+![Diagrama entidad-relación](database/diagrama-er.png)
+
+| Tabla | Descripción |
+|---|---|
+| `generos` | Catálogo de géneros |
+| `obras` | Películas y series (`FK` a `generos`) |
+| `trailers` | Tráilers por temporada de cada obra (`FK` a `obras`) |
+| `usuarios` | Cuentas registradas con correo único y hash `scrypt` |
+| `sesiones` | Sesiones activas almacenando solo el hash SHA-256 del token |
+| `favoritos` | Relación N:M entre `usuarios` y `obras` |
+| `resenas` | Una reseña por usuario y obra, puntuación de 1 a 5 |
+| `planes` | Planes de membresía (`Mensual` y `Anual`) |
+| `compras` | Compra individual (`obra_id`) o membresía (`plan_id`), validada con `CHECK` |
+| `membresias` | Vigencia generada por cada compra de plan (1:1 con `compras`) |
+
+## Rutas HTTP
+
+Todas las rutas responden JSON bajo `/api`. Las marcadas con 🔒 requieren sesión activa y operan exclusivamente con `req.usuario.id` obtenido desde la cookie `HttpOnly`, nunca con un ID enviado por el cliente.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/auth/registro` | Registra un usuario e inicia sesión (`nombre`, `correo`, `contrasena`) |
+| `POST` | `/api/auth/login` | Inicia sesión (`correo`, `contrasena`) |
+| `POST` | `/api/auth/logout` | Cierra la sesión actual y elimina el token en BD |
+| `GET` | `/api/auth/yo` | Devuelve el usuario autenticado (o `null`) |
+| `GET` | `/api/generos` | Lista de géneros con conteo de obras |
+| `GET` | `/api/obras` | Catálogo con búsqueda y filtros (`q`, `tipo`, `genero`, `orden`) |
+| `GET` | `/api/obras/:id` | Detalle de obra con tráilers, reseñas, promedio y acceso del usuario |
+| `PUT` | `/api/obras/:id/resena` 🔒 | Crea o actualiza tu reseña (`puntuacion` 1-5, `comentario`) |
+| `DELETE` | `/api/obras/:id/resena` 🔒 | Elimina tu reseña |
+| `GET` | `/api/favoritos` 🔒 | IDs de tus obras favoritas |
+| `POST` | `/api/favoritos/:obraId` 🔒 | Agrega una obra a favoritos |
+| `DELETE` | `/api/favoritos/:obraId` 🔒 | Quita una obra de favoritos |
+| `DELETE` | `/api/favoritos` 🔒 | Vacía tu lista de favoritos |
+| `GET` | `/api/planes` | Planes de membresía disponibles y métodos de pago simulados |
+| `POST` | `/api/compras` 🔒 | Registra compra simulada (`tipo`, `obraId` o `planId`, `metodoPago`) |
+| `GET` | `/api/compras` 🔒 | Historial de compras de la cuenta autenticada |
+| `GET` | `/api/cuenta` 🔒 | Resumen de cuenta: membresía vigente, biblioteca y totales |
+
+## Seguridad y validaciones
+
+- **Consultas parametrizadas (`$1`, `$2`, ...)** en todas las operaciones con `pg`, evitando inyección SQL.
+- **Validaciones en servidor** (`server/validacion.js`): formato de correo, longitud/complejidad de contraseña, puntuación 1–5, métodos de pago y tipos de compra.
+- **Protección de contraseñas**: hash `crypto.scrypt` con sal aleatoria de 16 bytes y comparación en tiempo constante (`crypto.timingSafeEqual`).
+- **Aislamiento entre cuentas**: todas las rutas privadas derivan el usuario de la sesión en BD (`bc_sesion`), impidiendo consultar compras, favoritos o datos de otros usuarios.
+- **Integridad transaccional**: bloqueos `FOR UPDATE` en `POST /api/compras` para impedir compras duplicadas o inconsistencias en extensiones de membresía.

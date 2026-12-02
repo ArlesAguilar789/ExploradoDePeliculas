@@ -5,28 +5,18 @@ function normalizarTexto(texto) {
   return texto
     .toString()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .trim();
 }
 
-const CLAVE_FAVORITOS = "cinespot:favoritos";
-
-function cargarFavoritos() {
-  try {
-    const ids = JSON.parse(localStorage.getItem(CLAVE_FAVORITOS));
-    return new Set(Array.isArray(ids) ? ids : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function guardarFavoritosEnStorage(conjuntoIds) {
-  try {
-    localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify([...conjuntoIds]));
-  } catch {
-    // La selección permanece activa durante la sesión actual.
-  }
+function coincideBusqueda(item, consulta) {
+  if (!consulta) return true;
+  return (
+    normalizarTexto(item.titulo).includes(consulta) ||
+    normalizarTexto(item.director).includes(consulta) ||
+    normalizarTexto(item.genero).includes(consulta)
+  );
 }
 
 const app = createApp({
@@ -34,55 +24,263 @@ const app = createApp({
     MediaCard,
     SearchBar,
     FilterToolbar,
-    DetailModal
+    DetailModal,
+    AuthModal,
+    CheckoutModal,
+    CuentaPanel
   },
   setup() {
-    const catalogo = ref(CATALOGO_CONTENIDO);
-    const idsFavoritos = ref(cargarFavoritos());
+    const catalogo = ref([]);
+    const resultados = ref([]);
+    const cargandoCatalogo = ref(true);
+    const cargandoResultados = ref(false);
+    const errorCatalogo = ref("");
+
+    const usuario = ref(null);
+    const cuenta = ref(null);
+    const idsFavoritos = ref(new Set());
+    const planes = ref([]);
+    const metodosPago = ref([]);
+
     const terminoBusqueda = ref("");
     const tipoActivo = ref("Todos");
     const generoActivo = ref("Todos");
     const ordenActivo = ref("archivo");
     const idDestacadoActivo = ref(1);
     const obraSeleccionada = ref(null);
+    const cargandoDetalle = ref(false);
     const iniciarTrailerEnModal = ref(false);
+
+    const authAbierto = ref(false);
+    const authModo = ref("login");
+    const authMotivo = ref("");
+    let accionPendiente = null;
+
+    const productoCompra = ref(null);
+    const cuentaAbierta = ref(false);
+    const versionCompras = ref(0);
+    const avisos = ref([]);
+
+    function avisar(texto, tipo = "info") {
+      const id = Date.now() + Math.random();
+      avisos.value = [...avisos.value, { id, texto, tipo }];
+      setTimeout(() => {
+        avisos.value = avisos.value.filter((a) => a.id !== id);
+      }, 3800);
+    }
+
+    const idsBiblioteca = computed(() => new Set(cuenta.value ? cuenta.value.biblioteca : []));
+    const tieneMembresia = computed(() => Boolean(cuenta.value && cuenta.value.membresia));
+
+    function estaEnBiblioteca(id) {
+      return tieneMembresia.value || idsBiblioteca.value.has(id);
+    }
 
     const favoritos = computed(() =>
       catalogo.value.filter((item) => idsFavoritos.value.has(item.id))
     );
 
-    function alternarFavorito(id) {
-      const siguiente = new Set(idsFavoritos.value);
-      if (siguiente.has(id)) {
-        siguiente.delete(id);
-      } else {
-        siguiente.add(id);
+    const biblioteca = computed(() =>
+      catalogo.value.filter((item) => idsBiblioteca.value.has(item.id))
+    );
+
+    async function cargarCatalogo() {
+      cargandoCatalogo.value = true;
+      errorCatalogo.value = "";
+      try {
+        const [obras, datosPlanes] = await Promise.all([Api.obras(), Api.planes()]);
+        catalogo.value = obras;
+        resultados.value = obras;
+        planes.value = datosPlanes.planes;
+        metodosPago.value = datosPlanes.metodosPago;
+        if (!obras.some((o) => o.id === idDestacadoActivo.value) && obras.length) {
+          idDestacadoActivo.value = (obras.find((o) => o.destacado) || obras[0]).id;
+        }
+      } catch (e) {
+        errorCatalogo.value = e.message;
+      } finally {
+        cargandoCatalogo.value = false;
       }
+    }
+
+    let turnoBusqueda = 0;
+    let temporizadorBusqueda = null;
+
+    function buscarEnServidor() {
+      clearTimeout(temporizadorBusqueda);
+      temporizadorBusqueda = setTimeout(async () => {
+        const turno = ++turnoBusqueda;
+        cargandoResultados.value = true;
+        try {
+          const datos = await Api.obras({
+            q: terminoBusqueda.value.trim(),
+            tipo: tipoActivo.value,
+            genero: generoActivo.value,
+            orden: ordenActivo.value
+          });
+          if (turno === turnoBusqueda) resultados.value = datos;
+        } catch (e) {
+          if (turno === turnoBusqueda) avisar(e.message, "error");
+        } finally {
+          if (turno === turnoBusqueda) cargandoResultados.value = false;
+        }
+      }, 220);
+    }
+
+    watch([terminoBusqueda, tipoActivo, generoActivo, ordenActivo], buscarEnServidor);
+
+    async function cargarDatosUsuario() {
+      if (!usuario.value) {
+        cuenta.value = null;
+        idsFavoritos.value = new Set();
+        return;
+      }
+      try {
+        const [datosCuenta, favs] = await Promise.all([Api.cuenta(), Api.favoritos()]);
+        cuenta.value = datosCuenta;
+        idsFavoritos.value = new Set(favs);
+      } catch (e) {
+        if (e.estado === 401) {
+          usuario.value = null;
+          cuenta.value = null;
+          idsFavoritos.value = new Set();
+        }
+      }
+    }
+
+    async function refrescarCuenta() {
+      if (!usuario.value) return;
+      try {
+        cuenta.value = await Api.cuenta();
+      } catch {}
+    }
+
+    function pedirLogin(motivo = "", accion = null, modo = "login") {
+      authMotivo.value = motivo;
+      authModo.value = modo;
+      accionPendiente = accion;
+      authAbierto.value = true;
+    }
+
+    function cerrarAuth() {
+      authAbierto.value = false;
+      accionPendiente = null;
+    }
+
+    async function alAutenticar({ usuario: datos, nuevo }) {
+      usuario.value = datos;
+      authAbierto.value = false;
+      avisar(nuevo ? "Cuenta creada. ¡Bienvenido, " + datos.nombre + "!" : "Hola de nuevo, " + datos.nombre, "ok");
+      await cargarDatosUsuario();
+      if (obraSeleccionada.value) recargarDetalle();
+      const accion = accionPendiente;
+      accionPendiente = null;
+      if (accion) accion();
+    }
+
+    async function cerrarSesion() {
+      try {
+        await Api.cerrarSesion();
+      } catch {}
+      usuario.value = null;
+      cuenta.value = null;
+      idsFavoritos.value = new Set();
+      cuentaAbierta.value = false;
+      if (obraSeleccionada.value) recargarDetalle();
+      avisar("Sesión cerrada");
+    }
+
+    async function alternarFavorito(id) {
+      if (!usuario.value) {
+        pedirLogin("Inicia sesión para guardar tus favoritos en tu cuenta.", () => alternarFavorito(id));
+        return;
+      }
+      const anterior = idsFavoritos.value;
+      const siguiente = new Set(anterior);
+      const quitar = siguiente.has(id);
+      quitar ? siguiente.delete(id) : siguiente.add(id);
       idsFavoritos.value = siguiente;
-      guardarFavoritosEnStorage(siguiente);
+
+      try {
+        const ids = quitar ? await Api.quitarFavorito(id) : await Api.agregarFavorito(id);
+        idsFavoritos.value = new Set(ids);
+      } catch (e) {
+        idsFavoritos.value = anterior;
+        avisar(e.message, "error");
+      }
     }
 
-    function limpiarFavoritos() {
-      const vacio = new Set();
-      idsFavoritos.value = vacio;
-      guardarFavoritosEnStorage(vacio);
+    async function limpiarFavoritos() {
+      try {
+        await Api.vaciarFavoritos();
+        idsFavoritos.value = new Set();
+      } catch (e) {
+        avisar(e.message, "error");
+      }
     }
 
-    const obrasDestacadas = computed(() => {
-      return catalogo.value.filter((item) => item.destacado);
-    });
+    function iniciarCompraObra(obra) {
+      if (!usuario.value) {
+        pedirLogin("Inicia sesión o crea una cuenta para comprar.", () => iniciarCompraObra(obra));
+        return;
+      }
+      productoCompra.value = { tipo: "Individual", obra };
+    }
+
+    function iniciarCompraPlan(plan) {
+      if (!usuario.value) {
+        pedirLogin("Crea una cuenta para suscribirte.", () => iniciarCompraPlan(plan), "registro");
+        return;
+      }
+      productoCompra.value = { tipo: "Membresia", plan };
+    }
+
+    function abrirPlanes() {
+      if (!usuario.value) {
+        pedirLogin("Crea una cuenta para elegir una membresía.", abrirPlanes, "registro");
+        return;
+      }
+      cuentaAbierta.value = true;
+    }
+
+    async function alComprar() {
+      versionCompras.value += 1;
+      await refrescarCuenta();
+      if (obraSeleccionada.value) recargarDetalle();
+    }
+
+    function actualizarResumenResenas(obraId, resumen) {
+      const aplicar = (lista) => {
+        const item = lista.find((o) => o.id === obraId);
+        if (item) {
+          item.promedioResenas = resumen.promedio;
+          item.totalResenas = resumen.total;
+        }
+      };
+      aplicar(catalogo.value);
+      aplicar(resultados.value);
+    }
+
+    function alActualizarResenas(resumen) {
+      if (!obraSeleccionada.value) return;
+      obraSeleccionada.value = { ...obraSeleccionada.value, resenas: resumen };
+      actualizarResumenResenas(obraSeleccionada.value.id, resumen);
+      refrescarCuenta();
+      avisar("Tu reseña quedó guardada", "ok");
+    }
+
+    const obrasDestacadas = computed(() => catalogo.value.filter((item) => item.destacado));
 
     const contenidoDestacado = computed(() => {
       return (
         catalogo.value.find((item) => item.id === idDestacadoActivo.value) ||
         obrasDestacadas.value[0] ||
-        catalogo.value[0]
+        catalogo.value[0] ||
+        null
       );
     });
 
-    const busquedaActiva = computed(() => {
-      return normalizarTexto(terminoBusqueda.value).length > 0;
-    });
+    const busquedaActiva = computed(() => normalizarTexto(terminoBusqueda.value).length > 0);
 
     const hayFiltrosActivos = computed(() => {
       return (
@@ -95,17 +293,11 @@ const app = createApp({
 
     const conteoPorTipo = computed(() => {
       const consulta = normalizarTexto(terminoBusqueda.value);
-      const base = catalogo.value.filter((item) => {
-        const coincideGenero =
-          generoActivo.value === "Todos" || item.genero === generoActivo.value;
-        if (!coincideGenero) return false;
-        if (!consulta) return true;
-        return (
-          normalizarTexto(item.titulo).includes(consulta) ||
-          normalizarTexto(item.director).includes(consulta) ||
-          normalizarTexto(item.genero).includes(consulta)
-        );
-      });
+      const base = catalogo.value.filter(
+        (item) =>
+          (generoActivo.value === "Todos" || item.genero === generoActivo.value) &&
+          coincideBusqueda(item, consulta)
+      );
 
       return {
         todos: base.length,
@@ -116,73 +308,27 @@ const app = createApp({
 
     const generosDisponibles = computed(() => {
       const consulta = normalizarTexto(terminoBusqueda.value);
-      const basePorTipoYBusqueda = catalogo.value.filter((item) => {
-        const coincideTipo =
-          tipoActivo.value === "Todos" || item.tipo === tipoActivo.value;
-        if (!coincideTipo) return false;
-        if (!consulta) return true;
-        return (
-          normalizarTexto(item.titulo).includes(consulta) ||
-          normalizarTexto(item.director).includes(consulta) ||
-          normalizarTexto(item.genero).includes(consulta)
-        );
-      });
-
       const mapaConteo = new Map();
       catalogo.value.forEach((item) => {
-        if (!mapaConteo.has(item.genero)) {
-          mapaConteo.set(item.genero, 0);
-        }
+        if (!mapaConteo.has(item.genero)) mapaConteo.set(item.genero, 0);
       });
 
-      basePorTipoYBusqueda.forEach((item) => {
-        mapaConteo.set(item.genero, (mapaConteo.get(item.genero) || 0) + 1);
-      });
+      catalogo.value
+        .filter(
+          (item) =>
+            (tipoActivo.value === "Todos" || item.tipo === tipoActivo.value) &&
+            coincideBusqueda(item, consulta)
+        )
+        .forEach((item) => {
+          mapaConteo.set(item.genero, mapaConteo.get(item.genero) + 1);
+        });
 
       return Array.from(mapaConteo.entries())
         .map(([nombre, cantidad]) => ({ nombre, cantidad }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     });
 
-    const catalogoFiltrado = computed(() => {
-      const consulta = normalizarTexto(terminoBusqueda.value);
-
-      const filtrados = catalogo.value.filter((item) => {
-        const coincideTipo =
-          tipoActivo.value === "Todos" || item.tipo === tipoActivo.value;
-        if (!coincideTipo) return false;
-
-        const coincideGenero =
-          generoActivo.value === "Todos" || item.genero === generoActivo.value;
-        if (!coincideGenero) return false;
-
-        if (!consulta) return true;
-
-        const tituloNormalizado = normalizarTexto(item.titulo);
-        const directorNormalizado = normalizarTexto(item.director);
-        const generoNormalizado = normalizarTexto(item.genero);
-        return (
-          tituloNormalizado.includes(consulta) ||
-          directorNormalizado.includes(consulta) ||
-          generoNormalizado.includes(consulta)
-        );
-      });
-
-      const copiaOrdenada = [...filtrados];
-      if (ordenActivo.value === "calificacion") {
-        copiaOrdenada.sort(
-          (a, b) => parseFloat(b.calificacion) - parseFloat(a.calificacion)
-        );
-      } else if (ordenActivo.value === "anio-desc") {
-        copiaOrdenada.sort((a, b) => b.anio - a.anio);
-      } else if (ordenActivo.value === "anio-asc") {
-        copiaOrdenada.sort((a, b) => a.anio - b.anio);
-      } else if (ordenActivo.value === "titulo-asc") {
-        copiaOrdenada.sort((a, b) => a.titulo.localeCompare(b.titulo, "es"));
-      }
-
-      return copiaOrdenada;
-    });
+    const catalogoFiltrado = computed(() => resultados.value);
 
     const tituloSeccionActiva = computed(() => {
       const partes = [];
@@ -191,7 +337,7 @@ const app = createApp({
       } else if (tipoActivo.value === "Serie") {
         partes.push("Series");
       } else {
-        partes.push("Acervo completo");
+        partes.push("Catálogo");
       }
 
       if (generoActivo.value !== "Todos") {
@@ -205,13 +351,13 @@ const app = createApp({
       return partes.join(" ");
     });
 
-    const totalPeliculas = computed(() => {
-      return catalogo.value.filter((item) => item.tipo === "Película").length;
-    });
+    const totalPeliculas = computed(
+      () => catalogo.value.filter((item) => item.tipo === "Película").length
+    );
 
-    const totalSeries = computed(() => {
-      return catalogo.value.filter((item) => item.tipo === "Serie").length;
-    });
+    const totalSeries = computed(
+      () => catalogo.value.filter((item) => item.tipo === "Serie").length
+    );
 
     const obrasRelacionadas = computed(() => {
       if (!obraSeleccionada.value) return [];
@@ -226,21 +372,16 @@ const app = createApp({
 
     const indiceObraSeleccionada = computed(() => {
       if (!obraSeleccionada.value) return -1;
-      return catalogoFiltrado.value.findIndex(
-        (item) => item.id === obraSeleccionada.value.id
-      );
+      return catalogoFiltrado.value.findIndex((item) => item.id === obraSeleccionada.value.id);
     });
 
-    const tieneObraAnterior = computed(() => {
-      return indiceObraSeleccionada.value > 0;
-    });
+    const tieneObraAnterior = computed(() => indiceObraSeleccionada.value > 0);
 
-    const tieneObraSiguiente = computed(() => {
-      return (
+    const tieneObraSiguiente = computed(
+      () =>
         indiceObraSeleccionada.value !== -1 &&
         indiceObraSeleccionada.value < catalogoFiltrado.value.length - 1
-      );
-    });
+    );
 
     function seleccionarDestacado(id) {
       idDestacadoActivo.value = id;
@@ -273,9 +414,35 @@ const app = createApp({
       ordenActivo.value = "archivo";
     }
 
+    async function recargarDetalle() {
+      if (!obraSeleccionada.value) return;
+      const id = obraSeleccionada.value.id;
+      cargandoDetalle.value = true;
+      try {
+        const detalle = await Api.obra(id);
+        if (obraSeleccionada.value && obraSeleccionada.value.id === id) {
+          obraSeleccionada.value = detalle;
+          actualizarResumenResenas(id, detalle.resenas);
+        }
+      } catch (e) {
+        avisar(e.message, "error");
+      } finally {
+        cargandoDetalle.value = false;
+      }
+    }
+
     function abrirDetalle(item, autoReproducir = false) {
       iniciarTrailerEnModal.value = Boolean(autoReproducir);
       obraSeleccionada.value = item;
+      recargarDetalle();
+    }
+
+    function abrirDetallePorId(id) {
+      const item = catalogo.value.find((o) => o.id === id);
+      if (item) {
+        cuentaAbierta.value = false;
+        abrirDetalle(item);
+      }
     }
 
     function cerrarDetalle() {
@@ -285,24 +452,28 @@ const app = createApp({
 
     function irObraAnterior() {
       if (tieneObraAnterior.value) {
-        iniciarTrailerEnModal.value = false;
-        obraSeleccionada.value =
-          catalogoFiltrado.value[indiceObraSeleccionada.value - 1];
+        abrirDetalle(catalogoFiltrado.value[indiceObraSeleccionada.value - 1]);
       }
     }
 
     function irObraSiguiente() {
       if (tieneObraSiguiente.value) {
-        iniciarTrailerEnModal.value = false;
-        obraSeleccionada.value =
-          catalogoFiltrado.value[indiceObraSeleccionada.value + 1];
+        abrirDetalle(catalogoFiltrado.value[indiceObraSeleccionada.value + 1]);
       }
     }
 
     function manejarTeclado(evento) {
-      if (!obraSeleccionada.value) return;
+      if (evento.key === "Escape") {
+        if (productoCompra.value) return (productoCompra.value = null);
+        if (authAbierto.value) return cerrarAuth();
+        if (cuentaAbierta.value) return (cuentaAbierta.value = false);
+      }
+      if (!obraSeleccionada.value || productoCompra.value || authAbierto.value) return;
+      const escribiendo = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement && document.activeElement.tagName);
       if (evento.key === "Escape") {
         cerrarDetalle();
+      } else if (escribiendo) {
+        return;
       } else if (evento.key === "ArrowLeft") {
         irObraAnterior();
       } else if (evento.key === "ArrowRight") {
@@ -310,12 +481,20 @@ const app = createApp({
       }
     }
 
-    watch(obraSeleccionada, (nuevaObra) => {
-      document.body.style.overflow = nuevaObra ? "hidden" : "";
+    const hayCapaAbierta = computed(
+      () => Boolean(obraSeleccionada.value || authAbierto.value || productoCompra.value || cuentaAbierta.value)
+    );
+
+    watch(hayCapaAbierta, (abierta) => {
+      document.body.style.overflow = abierta ? "hidden" : "";
     });
 
-    onMounted(() => {
+    onMounted(async () => {
       window.addEventListener("keydown", manejarTeclado);
+      const sesion = Api.sesionActual().catch(() => ({ usuario: null }));
+      await cargarCatalogo();
+      usuario.value = (await sesion).usuario;
+      await cargarDatosUsuario();
     });
 
     onUnmounted(() => {
@@ -324,8 +503,19 @@ const app = createApp({
 
     return {
       catalogo,
+      cargandoCatalogo,
+      cargandoResultados,
+      errorCatalogo,
+      cargarCatalogo,
+      usuario,
+      cuenta,
+      planes,
+      metodosPago,
       favoritos,
+      biblioteca,
       idsFavoritos,
+      estaEnBiblioteca,
+      tieneMembresia,
       alternarFavorito,
       limpiarFavoritos,
       terminoBusqueda,
@@ -334,6 +524,7 @@ const app = createApp({
       ordenActivo,
       idDestacadoActivo,
       obraSeleccionada,
+      cargandoDetalle,
       iniciarTrailerEnModal,
       obrasDestacadas,
       contenidoDestacado,
@@ -355,9 +546,26 @@ const app = createApp({
       limpiarBusqueda,
       restablecerFiltros,
       abrirDetalle,
+      abrirDetallePorId,
       cerrarDetalle,
       irObraAnterior,
-      irObraSiguiente
+      irObraSiguiente,
+      authAbierto,
+      authModo,
+      authMotivo,
+      pedirLogin,
+      cerrarAuth,
+      alAutenticar,
+      cerrarSesion,
+      productoCompra,
+      iniciarCompraObra,
+      iniciarCompraPlan,
+      abrirPlanes,
+      alComprar,
+      cuentaAbierta,
+      versionCompras,
+      alActualizarResenas,
+      avisos
     };
   }
 });

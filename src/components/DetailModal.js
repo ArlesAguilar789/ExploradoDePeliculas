@@ -1,5 +1,6 @@
 const DetailModal = {
   name: "DetailModal",
+  components: { ResenasPanel },
   props: {
     item: {
       type: Object,
@@ -24,6 +25,14 @@ const DetailModal = {
     tieneSiguiente: {
       type: Boolean,
       default: false
+    },
+    usuario: {
+      type: Object,
+      default: null
+    },
+    cargando: {
+      type: Boolean,
+      default: false
     }
   },
   emits: [
@@ -32,7 +41,11 @@ const DetailModal = {
     "filtrar-genero",
     "obra-anterior",
     "obra-siguiente",
-    "alternar-favorito"
+    "alternar-favorito",
+    "comprar",
+    "ver-planes",
+    "pedir-login",
+    "resenas-actualizadas"
   ],
   data() {
     return {
@@ -96,6 +109,18 @@ const DetailModal = {
         (inicio > 0 ? "&start=" + inicio : "")
       );
     },
+    acceso() {
+      return (this.item && this.item.acceso) || { tieneAcceso: false, origen: null };
+    },
+    promedioComunidad() {
+      const r = this.item && this.item.resenas;
+      if (r) return r.promedio === null ? null : r.promedio;
+      return this.item ? this.item.promedioResenas : null;
+    },
+    totalComunidad() {
+      const r = this.item && this.item.resenas;
+      return r ? r.total : (this.item && this.item.totalResenas) || 0;
+    },
     urlDirectaYoutube() {
       if (!this.trailerActivo) return "#";
       const inicio = this.trailerActivo.inicioSegundos || 0;
@@ -107,7 +132,7 @@ const DetailModal = {
     }
   },
   watch: {
-    item: {
+    "item.id": {
       immediate: true,
       handler() {
         this.indiceTrailerActivo = 0;
@@ -115,6 +140,8 @@ const DetailModal = {
     }
   },
   methods: {
+    formatearPrecio,
+    formatearFecha,
     seleccionarTemporada(indice) {
       this.indiceTrailerActivo = indice;
     },
@@ -178,6 +205,29 @@ const DetailModal = {
               <span>{{ esFavorito ? 'Guardado en tus favoritos' : 'Guardar en favoritos' }}</span>
             </button>
 
+            <div class="purchase-box" :class="{ 'is-owned': acceso.tieneAcceso }">
+              <template v-if="acceso.tieneAcceso">
+                <span class="purchase-owned-icon">✓</span>
+                <div class="purchase-owned-text">
+                  <strong>{{ acceso.origen === 'compra' ? 'En tu biblioteca' : 'Incluida en tu membresía' }}</strong>
+                  <span v-if="acceso.origen === 'compra'">Comprada el {{ formatearFecha(acceso.desde) }}</span>
+                  <span v-else>Disponible hasta el {{ formatearFecha(acceso.hasta) }}</span>
+                </div>
+              </template>
+              <template v-else>
+                <div class="purchase-price-row">
+                  <span class="spec-label">Compra individual</span>
+                  <span class="purchase-price">{{ formatearPrecio(item.precio) }}</span>
+                </div>
+                <button type="button" class="hero-play-btn purchase-btn" :disabled="cargando" @click="$emit('comprar', item)">
+                  Comprar {{ item.tipo === 'Serie' ? 'serie completa' : 'película' }}
+                </button>
+                <button type="button" class="purchase-plan-link" @click="$emit('ver-planes')">
+                  o accede a todo con una membresía
+                </button>
+              </template>
+            </div>
+
             <div class="modal-specs-grid">
               <div class="modal-spec-cell">
                 <span class="spec-label">Formato</span>
@@ -211,8 +261,14 @@ const DetailModal = {
               </div>
 
               <div class="modal-spec-cell modal-spec-cell-wide">
-                <span class="spec-label">Clasificación y evaluación</span>
+                <span class="spec-label">Clasificación y crítica</span>
                 <span class="spec-value">{{ item.clasificacion }} · {{ item.calificacion }} / 10</span>
+              </div>
+
+              <div class="modal-spec-cell modal-spec-cell-wide">
+                <span class="spec-label">Comunidad Big Cinema</span>
+                <span class="spec-value" v-if="promedioComunidad !== null">★ {{ promedioComunidad.toFixed(1) }} / 5 · {{ totalComunidad }} {{ totalComunidad === 1 ? 'reseña' : 'reseñas' }}</span>
+                <span class="spec-value spec-muted" v-else>Sin reseñas aún</span>
               </div>
             </div>
           </div>
@@ -225,7 +281,8 @@ const DetailModal = {
                 </span>
                 <span class="hero-pill">{{ item.tipo }}</span>
                 <span class="hero-pill">{{ item.clasificacion }}</span>
-                <span class="hero-pill hero-pill-gold">Calificación {{ item.calificacion }}</span>
+                <span class="hero-pill hero-pill-gold">Crítica {{ item.calificacion }}</span>
+                <span class="hero-pill" v-if="promedioComunidad !== null">★ {{ promedioComunidad.toFixed(1) }}</span>
               </div>
 
               <button
@@ -266,7 +323,6 @@ const DetailModal = {
               <p class="modal-synopsis-text">{{ item.sinopsis }}</p>
             </div>
 
-            <!-- Reproductor de Tráilers por Temporada -->
             <div class="trailer-player-module" v-if="trailerActivo">
               <div class="trailer-module-header">
                 <div class="trailer-header-titles">
@@ -282,7 +338,6 @@ const DetailModal = {
                 </span>
               </div>
 
-              <!-- Selector de Temporadas -->
               <div
                 class="season-tabs-rail"
                 v-if="listaTrailers.length > 1"
@@ -305,7 +360,6 @@ const DetailModal = {
                 </button>
               </div>
 
-              <!-- Pantalla 16:9 -->
               <div class="cinema-viewport">
                 <iframe
                   :key="item.id + '-' + indiceTrailerActivo + '-' + trailerActivo.youtubeId"
@@ -319,7 +373,6 @@ const DetailModal = {
                 ></iframe>
               </div>
 
-              <!-- Barra Inferior de Información de Temporada y Controles -->
               <div class="trailer-controls-bar">
                 <div class="trailer-season-summary">
                   <div class="trailer-season-meta-row">
@@ -367,6 +420,17 @@ const DetailModal = {
                 </div>
               </div>
             </div>
+
+            <div v-if="cargando && !item.resenas" class="modal-loading">Cargando tráilers y reseñas…</div>
+
+            <resenas-panel
+              v-if="item.resenas"
+              :obra-id="item.id"
+              :resenas="item.resenas"
+              :usuario="usuario"
+              @actualizado="$emit('resenas-actualizadas', $event)"
+              @pedir-login="$emit('pedir-login')"
+            ></resenas-panel>
 
             <div class="modal-related-block" v-if="obrasRelacionadas.length > 0">
               <div class="modal-related-header">

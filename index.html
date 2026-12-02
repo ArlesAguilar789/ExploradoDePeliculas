@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/styles/main.css">
+  <link rel="stylesheet" href="src/styles/cuenta.css">
 </head>
 <body>
   <div id="app">
@@ -48,11 +49,33 @@
           <span class="catalog-stat catalog-stat-total">
             <strong>{{ catalogo.length }}</strong> en archivo
           </span>
+
+          <button v-if="usuario" type="button" class="user-pill" @click="cuentaAbierta = true">
+            <span class="user-pill-avatar">{{ usuario.nombre.charAt(0).toUpperCase() }}</span>
+            <span class="user-pill-name">{{ usuario.nombre.split(' ')[0] }}</span>
+            <span v-if="tieneMembresia" class="user-pill-badge">Miembro</span>
+          </button>
+          <div v-else class="auth-buttons">
+            <button type="button" class="auth-link-btn" @click="pedirLogin()">Iniciar sesión</button>
+            <button type="button" class="auth-cta-btn" @click="pedirLogin('', null, 'registro')">Crear cuenta</button>
+          </div>
         </div>
       </div>
     </header>
 
     <main class="main-container">
+      <div v-if="cargandoCatalogo" class="loading-state">
+        <span class="loading-spinner"></span>
+        <span>Cargando el archivo desde el servidor…</span>
+      </div>
+
+      <div v-else-if="errorCatalogo" class="empty-catalog-state">
+        <h3 class="empty-state-title">No pudimos cargar el catálogo</h3>
+        <p class="empty-state-text">{{ errorCatalogo }}. Verifica que el servidor y PostgreSQL estén encendidos.</p>
+        <button type="button" class="reset-action-btn" @click="cargarCatalogo">Reintentar</button>
+      </div>
+
+      <template v-else>
       <section class="hero-editorial" v-if="contenidoDestacado && !busquedaActiva">
         <div
           class="hero-ambient-bg"
@@ -65,14 +88,15 @@
               <span class="hero-kicker">Selección de archivo</span>
               <span class="hero-pill">{{ contenidoDestacado.tipo }}</span>
               <span class="hero-pill">{{ contenidoDestacado.clasificacion }}</span>
-              <span class="hero-pill hero-pill-gold">Calificación {{ contenidoDestacado.calificacion }}</span>
+              <span class="hero-pill hero-pill-gold">Crítica {{ contenidoDestacado.calificacion }}</span>
+              <span class="hero-pill" v-if="contenidoDestacado.promedioResenas !== null">★ {{ contenidoDestacado.promedioResenas.toFixed(1) }} comunidad</span>
             </div>
 
             <div class="hero-title-row">
               <h1 class="hero-headline">{{ contenidoDestacado.titulo }}</h1>
               <div class="hero-actions-group">
                 <button
-                  v-if="contenidoDestacado.temporadasTrailers && contenidoDestacado.temporadasTrailers.length > 0"
+                  v-if="contenidoDestacado.totalTrailers > 0"
                   type="button"
                   class="hero-play-btn"
                   @click="abrirDetalle(contenidoDestacado, true)"
@@ -217,13 +241,14 @@
           </span>
         </div>
 
-        <div class="catalog-grid" v-if="catalogoFiltrado.length > 0">
+        <div class="catalog-grid" :class="{ 'is-loading': cargandoResultados }" v-if="catalogoFiltrado.length > 0">
           <media-card
             v-for="item in catalogoFiltrado"
             :key="item.id"
             :item="item"
             :genero-activo="generoActivo"
             :es-favorito="idsFavoritos.has(item.id)"
+            :en-biblioteca="estaEnBiblioteca(item.id)"
             @alternar-favorito="alternarFavorito"
             @filtrar-genero="cambiarGenero"
             @seleccionar-obra="abrirDetalle"
@@ -274,10 +299,19 @@
             :item="item"
             :genero-activo="generoActivo"
             :es-favorito="true"
+            :en-biblioteca="estaEnBiblioteca(item.id)"
             @alternar-favorito="alternarFavorito"
             @filtrar-genero="cambiarGenero"
             @seleccionar-obra="abrirDetalle"
           ></media-card>
+        </div>
+
+        <div v-else-if="!usuario" class="empty-catalog-state empty-favorites-card">
+          <h3 class="empty-state-title">Tus favoritos viajan contigo</h3>
+          <p class="empty-state-text">
+            Inicia sesión para guardar películas y series en tu cuenta y verlas desde cualquier dispositivo.
+          </p>
+          <button type="button" class="reset-action-btn" @click="pedirLogin()">Iniciar sesión</button>
         </div>
 
         <div v-else class="empty-catalog-state empty-favorites-card">
@@ -287,6 +321,46 @@
           </p>
         </div>
       </section>
+
+      <section v-if="usuario" id="biblioteca" class="favoritos-section" aria-labelledby="biblioteca-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-eyebrow">Compras</span>
+            <h2 id="biblioteca-heading" class="section-title">Mi biblioteca</h2>
+          </div>
+          <div class="favoritos-header-actions">
+            <span class="section-count">
+              {{ tieneMembresia ? 'Membresía activa: todo el catálogo' : biblioteca.length + (biblioteca.length === 1 ? ' obra comprada' : ' obras compradas') }}
+            </span>
+            <button type="button" class="clear-favorites-btn" @click="cuentaAbierta = true">Ver historial</button>
+          </div>
+        </div>
+
+        <div v-if="biblioteca.length > 0" class="catalog-grid">
+          <media-card
+            v-for="item in biblioteca"
+            :key="'lib-' + item.id"
+            :item="item"
+            :genero-activo="generoActivo"
+            :es-favorito="idsFavoritos.has(item.id)"
+            :en-biblioteca="true"
+            @alternar-favorito="alternarFavorito"
+            @filtrar-genero="cambiarGenero"
+            @seleccionar-obra="abrirDetalle"
+          ></media-card>
+        </div>
+
+        <div v-else class="empty-catalog-state empty-favorites-card">
+          <h3 class="empty-state-title">{{ tieneMembresia ? 'Tienes acceso a todo el archivo' : 'Aún no has comprado nada' }}</h3>
+          <p class="empty-state-text">
+            {{ tieneMembresia
+              ? 'Tu membresía incluye todas las obras. Si además compras alguna de forma individual, aparecerá aquí para siempre.'
+              : 'Compra una película o serie desde su ficha técnica, o suscríbete a una membresía mensual o anual.' }}
+          </p>
+          <button v-if="!tieneMembresia" type="button" class="reset-action-btn" @click="abrirPlanes">Ver membresías</button>
+        </div>
+      </section>
+      </template>
     </main>
 
     <detail-modal
@@ -296,28 +370,68 @@
       :obras-relacionadas="obrasRelacionadas"
       :tiene-anterior="tieneObraAnterior"
       :tiene-siguiente="tieneObraSiguiente"
+      :usuario="usuario"
+      :cargando="cargandoDetalle"
       @cerrar="cerrarDetalle"
       @seleccionar-obra="abrirDetalle"
       @filtrar-genero="cambiarGenero"
       @obra-anterior="irObraAnterior"
       @obra-siguiente="irObraSiguiente"
       @alternar-favorito="alternarFavorito"
+      @comprar="iniciarCompraObra"
+      @ver-planes="abrirPlanes"
+      @pedir-login="pedirLogin('Inicia sesión para dejar tu reseña.')"
+      @resenas-actualizadas="alActualizarResenas"
     ></detail-modal>
+
+    <cuenta-panel
+      :abierto="cuentaAbierta"
+      :cuenta="cuenta"
+      :planes="planes"
+      :version="versionCompras"
+      @cerrar="cuentaAbierta = false"
+      @comprar-plan="iniciarCompraPlan"
+      @seleccionar-obra="abrirDetallePorId"
+      @cerrar-sesion="cerrarSesion"
+    ></cuenta-panel>
+
+    <checkout-modal
+      :producto="productoCompra"
+      :metodos-pago="metodosPago"
+      @cerrar="productoCompra = null"
+      @comprado="alComprar"
+    ></checkout-modal>
+
+    <auth-modal
+      :abierto="authAbierto"
+      :modo-inicial="authModo"
+      :motivo="authMotivo"
+      @cerrar="cerrarAuth"
+      @autenticado="alAutenticar"
+    ></auth-modal>
+
+    <div class="toast-stack" aria-live="polite">
+      <div v-for="aviso in avisos" :key="aviso.id" class="toast" :class="'toast-' + aviso.tipo">{{ aviso.texto }}</div>
+    </div>
 
     <footer class="site-footer">
       <div class="site-footer-inner footer-inner">
         <span>Big Cinema — Explorador de películas y series</span>
-        <span>Desarrollado con Vue.js 3</span>
+        <span>Vue.js 3 · Node.js + Express · PostgreSQL</span>
       </div>
     </footer>
   </div>
 
-  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-  <script src="src/data/catalogo.js"></script>
+  <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="src/api.js"></script>
   <script src="src/components/MediaCard.js"></script>
   <script src="src/components/SearchBar.js"></script>
   <script src="src/components/FilterToolbar.js"></script>
+  <script src="src/components/ResenasPanel.js"></script>
   <script src="src/components/DetailModal.js"></script>
+  <script src="src/components/AuthModal.js"></script>
+  <script src="src/components/CheckoutModal.js"></script>
+  <script src="src/components/CuentaPanel.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>
