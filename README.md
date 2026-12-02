@@ -1,24 +1,31 @@
 # Big Cinema — Explorador de películas y series
 
-Proyecto final de Programación Web (Unidad 4). El explorador que ya teníamos en Vue 3 ahora obtiene toda su información de un backend en **Node.js + Express** conectado a **SQL Server**. Ya no hay arreglos locales: catálogo, tráilers, usuarios, favoritos, reseñas, compras y membresías viven en la base de datos.
+Proyecto final de Programación Web (Unidad 4 — Parte I). El explorador desarrollado en **Vue.js 3** obtiene y persiste toda su información mediante un backend en **Node.js + Express** conectado a **PostgreSQL**. Ya no existen arreglos locales: catálogo, tráilers, usuarios, sesiones, favoritos, reseñas, compras y membresías viven en la base de datos relacional.
 
 ## Qué incluye
 
-- Registro e inicio de sesión con contraseña cifrada (scrypt + sal) y sesión en cookie `HttpOnly`.
-- Consulta, búsqueda y filtrado por tipo y género hechos en el servidor.
+- Registro e inicio de sesión con contraseña cifrada (`crypto.scrypt` + sal aleatoria) y sesión en cookie `HttpOnly` + `SameSite=Lax`.
+- Consulta, búsqueda insensible a mayúsculas y acentos (`unaccent` + `ILIKE`), y filtrado por tipo y género ejecutados en el servidor.
 - Ficha técnica con tráilers por temporada.
-- Compra simulada individual o por membresía mensual/anual, con historial por usuario.
-- Reseñas de 1 a 5 estrellas: cada usuario deja una por obra y la puede editar o borrar. Se muestra el promedio y la distribución de calificaciones.
-- Favoritos guardados por cuenta (se ven igual desde cualquier dispositivo).
-- Se puede usar desde otros dispositivos de la misma red (celular, otra laptop).
+- Compra simulada individual o por membresía mensual/anual con historial por usuario y control transaccional (`FOR UPDATE`).
+- Reseñas de 1 a 5 estrellas (una por usuario y obra, editable y eliminable) con promedio y distribución.
+- Favoritos persistidos por cuenta y aislamiento estricto de datos privados entre usuarios.
+- Accesible desde otros dispositivos en la misma red local.
 
 ## Requisitos
 
-- Node.js 18 o superior
-- SQL Server (probado con SQL Server 2022 Express, instancia `.\SQLEXPRESS`)
-- ODBC Driver 17 u 18 for SQL Server (viene con SQL Server / SSMS)
+- **Node.js** 18 o superior
+- **PostgreSQL** 14 o superior (probado con PostgreSQL 18) con la extensión estándar `unaccent`
 
-## Instalación
+## Instalación y ejecución
+
+1. Crea el archivo `.env` a partir de `.env.example` y coloca tus credenciales de PostgreSQL:
+
+```bash
+copy .env.example .env
+```
+
+2. Instala dependencias, crea e inicializa la base de datos dedicada `bigcinema`, y arranca el servidor:
 
 ```bash
 npm install
@@ -26,112 +33,86 @@ npm run db:init
 npm start
 ```
 
-`npm run db:init` ejecuta `database/01_esquema.sql` y `database/02_datos.sql`. Ojo: borra y vuelve a crear las tablas, así que se pierden usuarios y compras de prueba.
+> `npm run db:init` crea la base de datos `bigcinema` si no existe (sin tocar ninguna otra base de datos de tu instancia) y ejecuta `database/01_esquema.sql` y `database/02_datos.sql`. Volver a correrlo reinicia las tablas de `bigcinema`.
 
-También se pueden correr los scripts a mano desde SSMS o con sqlcmd:
+También puedes ejecutar los scripts manualmente desde `psql` o **pgAdmin 4**:
 
 ```bash
-sqlcmd -S .\SQLEXPRESS -E -f 65001 -i database/01_esquema.sql
-sqlcmd -S .\SQLEXPRESS -E -f 65001 -i database/02_datos.sql
+psql -U postgres -c "CREATE DATABASE bigcinema;"
+psql -U postgres -d bigcinema -f database/01_esquema.sql
+psql -U postgres -d bigcinema -f database/02_datos.sql
 ```
 
-Al arrancar, el servidor muestra las direcciones donde se puede abrir:
+Al iniciar el servidor verás las direcciones disponibles:
 
-```
-Big Cinema conectado a BigCinema en .\SQLEXPRESS
+```text
+Big Cinema conectado a PostgreSQL (bigcinema) en localhost:5432
   Este equipo:   http://localhost:3000
-  En tu red:     http://192.168.1.113:3000
+  En tu red:     http://192.168.x.x:3000
 ```
 
-Desde otro dispositivo conectado al mismo Wi-Fi se abre la dirección "En tu red". Si no carga, hay que permitir Node.js en el Firewall de Windows.
-
-## Configuración
-
-Por defecto se conecta con autenticación de Windows a `.\SQLEXPRESS` y a la base `BigCinema`. Para cambiarlo se crea un archivo `.env` (hay un ejemplo en `.env.example`):
+## Configuración (`.env`)
 
 | Variable | Default | Uso |
 |---|---|---|
-| `PORT` | `3000` | Puerto HTTP |
-| `DB_SERVER` | `.\SQLEXPRESS` | Servidor e instancia |
-| `DB_NAME` | `BigCinema` | Nombre de la base |
-| `DB_USER` / `DB_PASSWORD` | vacío | Si se llenan, usa autenticación SQL en vez de Windows (requiere TCP/IP habilitado) |
-| `DB_PORT` | vacío | Puerto TCP cuando se usa autenticación SQL |
-| `DB_ODBC_DRIVER` | `ODBC Driver 17 for SQL Server` | Driver ODBC para autenticación de Windows |
+| `PORT` | `3000` | Puerto HTTP del servidor Express |
+| `DB_HOST` | `localhost` | Host de PostgreSQL |
+| `DB_PORT` | `5432` | Puerto de PostgreSQL |
+| `DB_NAME` | `bigcinema` | Nombre de la base de datos dedicada |
+| `DB_USER` | `postgres` | Usuario de PostgreSQL |
+| `DB_PASSWORD` | *(vacío)* | Contraseña del usuario de PostgreSQL |
+| `DB_SSL` | `false` | Activar SSL si se conecta a un servidor remoto |
 
 ## Base de datos
 
-- `database/01_esquema.sql` — crea la base, las tablas, llaves, restricciones, índices y la vista `vw_ObrasResumen`.
-- `database/02_datos.sql` — géneros, 37 obras, 101 tráilers y los planes de membresía.
-- `database/diagrama-er.png` (y `.svg`) — diagrama entidad-relación.
+- `database/01_esquema.sql` — habilita `unaccent` y crea las 10 tablas, claves primarias/foráneas, restricciones `CHECK`/`UNIQUE`, índices y la vista `vw_obras_resumen`.
+- `database/02_datos.sql` — inserta 11 géneros, 37 obras, 101 tráilers y los 2 planes de membresía (Mensual y Anual).
+- `database/diagrama-er.png` (y `.svg`) — diagrama entidad-relación actualizado para PostgreSQL.
+- `docs/Entrega_T4_BigCinema.md` — documento breve listo para la entrega en Teams.
 
 ![Diagrama entidad-relación](database/diagrama-er.png)
 
-| Tabla | Para qué sirve |
+| Tabla | Descripción |
 |---|---|
-| `Generos` | Catálogo de géneros |
-| `Obras` | Películas y series (FK a `Generos`) |
-| `Trailers` | Tráilers por temporada de cada obra |
-| `Usuarios` | Cuentas; el correo es único y la contraseña se guarda como hash |
-| `Sesiones` | Sesiones activas; solo se guarda el SHA-256 del token |
-| `Favoritos` | Relación N:M entre usuarios y obras |
-| `Resenas` | Una reseña por usuario y obra, puntuación de 1 a 5 |
-| `Planes` | Membresía Mensual y Anual |
-| `Compras` | Compra individual (con `ObraId`) o de membresía (con `PlanId`), validado con un `CHECK` |
-| `Membresias` | Periodo de vigencia generado por cada compra de plan (1:1 con `Compras`) |
+| `generos` | Catálogo de géneros |
+| `obras` | Películas y series (`FK` a `generos`) |
+| `trailers` | Tráilers por temporada de cada obra (`FK` a `obras`) |
+| `usuarios` | Cuentas registradas con correo único y hash `scrypt` |
+| `sesiones` | Sesiones activas almacenando solo el hash SHA-256 del token |
+| `favoritos` | Relación N:M entre `usuarios` y `obras` |
+| `resenas` | Una reseña por usuario y obra, puntuación de 1 a 5 |
+| `planes` | Planes de membresía (`Mensual` y `Anual`) |
+| `compras` | Compra individual (`obra_id`) o membresía (`plan_id`), validada con `CHECK` |
+| `membresias` | Vigencia generada por cada compra de plan (1:1 con `compras`) |
 
 ## Rutas HTTP
 
-Todas responden JSON bajo `/api`. Las marcadas con 🔒 necesitan sesión iniciada y siempre trabajan con el usuario de la sesión, nunca con un id enviado por el cliente.
+Todas las rutas responden JSON bajo `/api`. Las marcadas con 🔒 requieren sesión activa y operan exclusivamente con `req.usuario.id` obtenido desde la cookie `HttpOnly`, nunca con un ID enviado por el cliente.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/auth/registro` | Crea la cuenta e inicia sesión. Body: `nombre`, `correo`, `contrasena` |
-| POST | `/api/auth/login` | Inicia sesión. Body: `correo`, `contrasena` |
-| POST | `/api/auth/logout` | Cierra la sesión actual |
-| GET | `/api/auth/yo` | Usuario de la sesión (o `null`) |
-| GET | `/api/generos` | Géneros con el total de obras |
-| GET | `/api/obras` | Catálogo. Query opcional: `q`, `tipo` (`Película`/`Serie`), `genero`, `orden` (`archivo`, `calificacion`, `comunidad`, `anio-desc`, `anio-asc`, `titulo-asc`) |
-| GET | `/api/obras/:id` | Detalle con tráilers, reseñas, promedio y, si hay sesión, si el usuario ya tiene acceso |
-| PUT | `/api/obras/:id/resena` 🔒 | Crea o actualiza tu reseña. Body: `puntuacion` (1-5), `comentario` |
-| DELETE | `/api/obras/:id/resena` 🔒 | Borra tu reseña |
-| GET | `/api/favoritos` 🔒 | Ids de tus favoritos |
-| POST | `/api/favoritos/:obraId` 🔒 | Agrega a favoritos |
-| DELETE | `/api/favoritos/:obraId` 🔒 | Quita de favoritos |
-| DELETE | `/api/favoritos` 🔒 | Vacía la lista |
-| GET | `/api/planes` | Planes de membresía y métodos de pago simulados |
-| POST | `/api/compras` 🔒 | Compra simulada. Body: `tipo` (`Individual`/`Membresia`), `obraId` o `planId`, `metodoPago` |
-| GET | `/api/compras` 🔒 | Tu historial de compras |
-| GET | `/api/cuenta` 🔒 | Resumen: membresía vigente, obras compradas, totales |
+| `POST` | `/api/auth/registro` | Registra un usuario e inicia sesión (`nombre`, `correo`, `contrasena`) |
+| `POST` | `/api/auth/login` | Inicia sesión (`correo`, `contrasena`) |
+| `POST` | `/api/auth/logout` | Cierra la sesión actual y elimina el token en BD |
+| `GET` | `/api/auth/yo` | Devuelve el usuario autenticado (o `null`) |
+| `GET` | `/api/generos` | Lista de géneros con conteo de obras |
+| `GET` | `/api/obras` | Catálogo con búsqueda y filtros (`q`, `tipo`, `genero`, `orden`) |
+| `GET` | `/api/obras/:id` | Detalle de obra con tráilers, reseñas, promedio y acceso del usuario |
+| `PUT` | `/api/obras/:id/resena` 🔒 | Crea o actualiza tu reseña (`puntuacion` 1-5, `comentario`) |
+| `DELETE` | `/api/obras/:id/resena` 🔒 | Elimina tu reseña |
+| `GET` | `/api/favoritos` 🔒 | IDs de tus obras favoritas |
+| `POST` | `/api/favoritos/:obraId` 🔒 | Agrega una obra a favoritos |
+| `DELETE` | `/api/favoritos/:obraId` 🔒 | Quita una obra de favoritos |
+| `DELETE` | `/api/favoritos` 🔒 | Vacía tu lista de favoritos |
+| `GET` | `/api/planes` | Planes de membresía disponibles y métodos de pago simulados |
+| `POST` | `/api/compras` 🔒 | Registra compra simulada (`tipo`, `obraId` o `planId`, `metodoPago`) |
+| `GET` | `/api/compras` 🔒 | Historial de compras de la cuenta autenticada |
+| `GET` | `/api/cuenta` 🔒 | Resumen de cuenta: membresía vigente, biblioteca y totales |
 
-## Seguridad
+## Seguridad y validaciones
 
-- Todas las consultas usan parámetros (`request.input`) — no se concatena texto del usuario en el SQL.
-- Validación de datos en el servidor (`server/validacion.js`): formato de correo, longitud y complejidad de contraseña, rango de puntuación, tipo de compra, etc.
-- Contraseñas con `crypto.scrypt` y sal aleatoria; comparación con `timingSafeEqual`.
-- Cookie de sesión `HttpOnly` + `SameSite=Lax`, con expiración de 7 días.
-- Límite de intentos de inicio de sesión y de registros por IP.
-- No se pueden comprar dos veces la misma obra ni comprarla si una membresía vigente ya la incluye (se valida dentro de una transacción).
-
-## Estructura
-
-```text
-explorador-peliculas/
-├── index.html
-├── Imagenes/                 pósters
-├── database/                 scripts SQL y diagrama
-├── server/
-│   ├── index.js              servidor Express
-│   ├── config.js             variables de entorno
-│   ├── db.js                 conexión a SQL Server
-│   ├── seguridad.js          hash, tokens y cookies
-│   ├── validacion.js         validaciones del servidor
-│   ├── middleware/sesion.js
-│   ├── servicios/acceso.js
-│   ├── rutas/                auth, obras, favoritos, compras
-│   └── scripts/inicializarBD.js
-└── src/
-    ├── api.js                cliente fetch()
-    ├── app.js                instancia raíz de Vue
-    ├── components/           tarjetas, filtros, ficha, reseñas, login, compra, cuenta
-    └── styles/
-```
+- **Consultas parametrizadas (`$1`, `$2`, ...)** en todas las operaciones con `pg`, evitando inyección SQL.
+- **Validaciones en servidor** (`server/validacion.js`): formato de correo, longitud/complejidad de contraseña, puntuación 1–5, métodos de pago y tipos de compra.
+- **Protección de contraseñas**: hash `crypto.scrypt` con sal aleatoria de 16 bytes y comparación en tiempo constante (`crypto.timingSafeEqual`).
+- **Aislamiento entre cuentas**: todas las rutas privadas derivan el usuario de la sesión en BD (`bc_sesion`), impidiendo consultar compras, favoritos o datos de otros usuarios.
+- **Integridad transaccional**: bloqueos `FOR UPDATE` en `POST /api/compras` para impedir compras duplicadas o inconsistencias en extensiones de membresía.
