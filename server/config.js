@@ -13,6 +13,8 @@ const config = {
     contrasena: process.env.DB_PASSWORD || "",
     ssl: process.env.DB_SSL === "true"
   },
+  recuperacionDemo: process.env.RECUPERACION_DEMO === "true",
+  canjearDemoEnRed: process.env.RECUPERACION_DEMO_CANJE_RED === "true",
   sesion: {
     cookie: "bc_sesion",
     diasDuracion: 7

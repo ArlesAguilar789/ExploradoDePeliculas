@@ -46,6 +46,11 @@ const Api = {
   registrar: (datos) => peticion("/auth/registro", { metodo: "POST", cuerpo: datos }),
   iniciarSesion: (datos) => peticion("/auth/login", { metodo: "POST", cuerpo: datos }),
   cerrarSesion: () => peticion("/auth/logout", { metodo: "POST" }),
+  opcionesRecuperacion: () => peticion("/auth/recuperacion"),
+  solicitarCodigoDemo: (datos) => peticion("/auth/codigo-demo", { metodo: "POST", cuerpo: datos }),
+  recuperarContrasenaDemo: (datos) => peticion("/auth/recuperar-demo", { metodo: "POST", cuerpo: datos }),
+  solicitarRecuperacion: (datos) => peticion("/auth/solicitar-recuperacion", { metodo: "POST", cuerpo: datos }),
+  recuperarContrasena: (datos) => peticion("/auth/recuperar", { metodo: "POST", cuerpo: datos }),
 
   generos: () => peticion("/generos"),
   obras: (filtros = {}) => peticion("/obras" + armarConsulta(filtros)),

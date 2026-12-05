@@ -7,9 +7,10 @@
   <title>Big Cinema — Archivo y Explorador Audiovisual</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/styles/main.css">
   <link rel="stylesheet" href="src/styles/cuenta.css">
+  <link rel="stylesheet" href="src/styles/tema-cinema.css">
 </head>
 <body>
   <div id="app">
@@ -63,7 +64,7 @@
       </div>
     </header>
 
-    <main class="main-container">
+    <main id="inicio" class="main-container">
       <div v-if="cargandoCatalogo" class="loading-state">
         <span class="loading-spinner"></span>
         <span>Cargando el archivo desde el servidor…</span>
@@ -204,7 +205,7 @@
         </div>
       </section>
 
-      <section aria-labelledby="catalogo-heading">
+      <section id="catalogo" aria-labelledby="catalogo-heading">
         <div class="catalog-controls-shell">
           <search-bar
             v-model="terminoBusqueda"
@@ -420,9 +421,18 @@
         <span>Vue.js 3 · Node.js + Express · PostgreSQL</span>
       </div>
     </footer>
+
+    <nav class="mobile-nav" aria-label="Navegación móvil">
+      <a href="#inicio" @click.prevent="irSeccion('inicio')"><span aria-hidden="true">⌂</span>Inicio</a>
+      <a href="#catalogo" @click.prevent="irSeccion('catalogo')"><span aria-hidden="true">▦</span>Catálogo</a>
+      <a href="#favoritos" @click.prevent="irSeccion('favoritos')"><span aria-hidden="true">☆</span>Favoritos</a>
+      <button type="button" @click="abrirCuentaMovil">
+        <span aria-hidden="true">◎</span>Cuenta
+      </button>
+    </nav>
   </div>
 
-  <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="/vendor/vue.js"></script>
   <script src="src/api.js"></script>
   <script src="src/components/MediaCard.js"></script>
   <script src="src/components/SearchBar.js"></script>

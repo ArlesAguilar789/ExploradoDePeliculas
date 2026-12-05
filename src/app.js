@@ -407,6 +407,15 @@ const app = createApp({
       terminoBusqueda.value = "";
     }
 
+    function irSeccion(id) {
+      document.getElementById(id)?.scrollIntoView({ block: "start" });
+    }
+
+    function abrirCuentaMovil() {
+      if (usuario.value) cuentaAbierta.value = true;
+      else pedirLogin();
+    }
+
     function restablecerFiltros() {
       terminoBusqueda.value = "";
       tipoActivo.value = "Todos";
@@ -545,6 +554,8 @@ const app = createApp({
       cambiarOrden,
       limpiarBusqueda,
       restablecerFiltros,
+      irSeccion,
+      abrirCuentaMovil,
       abrirDetalle,
       abrirDetallePorId,
       cerrarDetalle,

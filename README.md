@@ -116,3 +116,10 @@ Todas las rutas responden JSON bajo `/api`. Las marcadas con 🔒 requieren sesi
 - **Protección de contraseñas**: hash `crypto.scrypt` con sal aleatoria de 16 bytes y comparación en tiempo constante (`crypto.timingSafeEqual`).
 - **Aislamiento entre cuentas**: todas las rutas privadas derivan el usuario de la sesión en BD (`bc_sesion`), impidiendo consultar compras, favoritos o datos de otros usuarios.
 - **Integridad transaccional**: bloqueos `FOR UPDATE` en `POST /api/compras` para impedir compras duplicadas o inconsistencias en extensiones de membresía.
+
+## Pagos de prueba y recuperación de contraseña
+
+- El servidor exige los datos simulados del método seleccionado. Tarjeta de prueba: `4242 4242 4242 4242`, `12/99` y `123`. PayPal simulado: `demo@example.test`. Saldo de regalo: `CINE-DEMO`. Usa solo estos valores ficticios. El historial registra el método y la compra, sin guardar los datos introducidos.
+- Para la demostración local, configura `RECUPERACION_DEMO=true` en `.env` y reinicia. **¿Olvidaste tu contraseña?** genera un código de prueba en la propia ventana para el correo registrado que indiques. La demostración solo está disponible con el servidor escuchando en la interfaz local. Su código caduca en 10 minutos, actualiza la contraseña de esa cuenta local al canjearse y cierra sus sesiones anteriores. Actívala únicamente en una base de demostración. Si usas otra instancia de la aplicación para el teléfono en la misma red, `RECUPERACION_DEMO_CANJE_RED=true` permite canjear en esa instancia los códigos generados en la PC. La instancia de red no muestra códigos de recuperación.
+- Para la recuperación real, configura `RECUPERACION_DEMO=false` y completa `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER` y `SMTP_PASSWORD` en `.env`. La opción **Enviar código por correo** entrega un código que caduca a los 15 minutos. Al canjearlo, el servidor actualiza la contraseña y cierra las sesiones anteriores.
+- En bases de datos existentes, ejecuta una vez `database/03_recuperacion.sql` conectado a la base `bigcinema`. El esquema de una instalación nueva ya incluye esta columna.

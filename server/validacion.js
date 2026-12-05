@@ -20,14 +20,27 @@ function texto(valor) {
 }
 
 function entero(valor) {
+  if (typeof valor !== "number" && (typeof valor !== "string" || !/^\d+$/.test(valor.trim()))) {
+    return null;
+  }
   const numero = Number(valor);
-  return Number.isInteger(numero) ? numero : null;
+  return Number.isInteger(numero) && numero >= 0 && numero <= 2147483647 ? numero : null;
 }
 
 function lanzarSiHayErrores(campos) {
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos marcados", campos);
   }
+}
+
+function errorContrasena(contrasena) {
+  if (contrasena.length < 8 || contrasena.length > 72) {
+    return "La contraseña debe tener entre 8 y 72 caracteres";
+  }
+  if (!/[A-Za-z]/.test(contrasena) || !/\d/.test(contrasena)) {
+    return "Usa al menos una letra y un número";
+  }
+  return "";
 }
 
 function validarRegistro(cuerpo = {}) {
@@ -42,11 +55,8 @@ function validarRegistro(cuerpo = {}) {
   if (!PATRON_CORREO.test(correo) || correo.length > 120) {
     campos.correo = "Escribe un correo válido";
   }
-  if (contrasena.length < 8 || contrasena.length > 72) {
-    campos.contrasena = "La contraseña debe tener entre 8 y 72 caracteres";
-  } else if (!/[A-Za-z]/.test(contrasena) || !/\d/.test(contrasena)) {
-    campos.contrasena = "Usa al menos una letra y un número";
-  }
+  const error = errorContrasena(contrasena);
+  if (error) campos.contrasena = error;
 
   lanzarSiHayErrores(campos);
   return { nombre, correo, contrasena };
@@ -82,6 +92,18 @@ function validarResena(cuerpo = {}) {
 
 const METODOS_PAGO = ["Tarjeta de prueba", "PayPal simulado", "Saldo de regalo"];
 
+function validarPagoSimulado(metodo, pago = {}) {
+  const datos = pago ?? {};
+  if (metodo === "Tarjeta de prueba") {
+    return texto(datos.numero).replace(/[ -]/g, "") === "4242424242424242" &&
+      texto(datos.vencimiento) === "12/99" && texto(datos.cvv) === "123";
+  }
+  if (metodo === "PayPal simulado") {
+    return texto(datos.correo).toLowerCase() === "demo@example.test";
+  }
+  return metodo === "Saldo de regalo" && texto(datos.codigo).toUpperCase() === "CINE-DEMO";
+}
+
 function validarCompra(cuerpo = {}) {
   const tipo = texto(cuerpo.tipo);
   const metodoPago = texto(cuerpo.metodoPago);
@@ -92,6 +114,8 @@ function validarCompra(cuerpo = {}) {
   }
   if (!METODOS_PAGO.includes(metodoPago)) {
     campos.metodoPago = "Selecciona un método de pago";
+  } else if (!validarPagoSimulado(metodoPago, cuerpo.pagoSimulado)) {
+    campos.pagoSimulado = "Escribe los datos de prueba indicados para este método";
   }
 
   const obraId = tipo === "Individual" ? entero(cuerpo.obraId) : null;
@@ -100,6 +124,7 @@ function validarCompra(cuerpo = {}) {
   if (tipo === "Individual" && !(obraId > 0)) campos.obraId = "Obra no válida";
   if (tipo === "Membresia" && !(planId > 0)) campos.planId = "Plan no válido";
 
+  if (campos.pagoSimulado) throw new ErrorValidacion(campos.pagoSimulado, campos);
   lanzarSiHayErrores(campos);
   return { tipo, metodoPago, obraId, planId };
 }
@@ -112,6 +137,7 @@ function validarIdRuta(valor) {
 
 module.exports = {
   ErrorValidacion,
+  errorContrasena,
   ErrorHttp,
   validarRegistro,
   validarLogin,

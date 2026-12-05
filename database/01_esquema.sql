@@ -1,4 +1,4 @@
-﻿-- ============================================================================
+-- ============================================================================
 -- Big Cinema - Esquema relacional para PostgreSQL
 -- Base de datos dedicada: bigcinema
 -- Crear previamente (si no existe): CREATE DATABASE bigcinema;
@@ -67,6 +67,8 @@ CREATE TABLE usuarios (
     nombre           VARCHAR(80)   NOT NULL,
     correo           VARCHAR(120)  NOT NULL,
     contrasena_hash  VARCHAR(200)  NOT NULL,
+    recuperacion_hash CHAR(64),
+    recuperacion_expira TIMESTAMPTZ,
     fecha_registro   TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_usuarios_correo UNIQUE (correo)
 );

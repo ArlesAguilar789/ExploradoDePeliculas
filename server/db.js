@@ -8,7 +8,8 @@ function construirConfiguracion(baseDatos = config.db.nombre) {
     database: baseDatos,
     user: config.db.usuario,
     password: config.db.contrasena,
-    ssl: config.db.ssl ? { rejectUnauthorized: false } : false
+    ssl: config.db.ssl,
+    connectionTimeoutMillis: 5000
   };
 }
 
@@ -17,6 +18,9 @@ let pool = null;
 async function obtenerPool() {
   if (!pool) {
     const candidato = new Pool(construirConfiguracion());
+    candidato.on("error", (error) => {
+      console.error("Se perdió una conexión inactiva de PostgreSQL:", error.message);
+    });
     try {
       await candidato.query("SELECT 1");
       pool = candidato;

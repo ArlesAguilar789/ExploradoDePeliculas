@@ -55,7 +55,8 @@ router.get("/obras", async (req, res) => {
   const busqueda = texto(req.query.q).slice(0, 100);
   const tipo = texto(req.query.tipo);
   const genero = texto(req.query.genero).slice(0, 60);
-  const orden = ORDENES[texto(req.query.orden)] || ORDENES.archivo;
+  const claveOrden = texto(req.query.orden);
+  const orden = Object.hasOwn(ORDENES, claveOrden) ? ORDENES[claveOrden] : ORDENES.archivo;
 
   const condiciones = [];
   const valores = [];

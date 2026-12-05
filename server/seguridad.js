@@ -32,7 +32,7 @@ function generarReferencia() {
 }
 
 function leerCookies(encabezado) {
-  const cookies = {};
+  const cookies = Object.create(null);
   if (!encabezado) return cookies;
   for (const parte of encabezado.split(";")) {
     const indice = parte.indexOf("=");
@@ -50,12 +50,22 @@ function leerCookies(encabezado) {
 
 function crearLimitador({ intentos, ventanaMs }) {
   const registros = new Map();
+  const maximoClaves = 10000;
+  let siguienteLimpieza = 0;
 
   return function superaLimite(clave) {
     const ahora = Date.now();
+
+    if (ahora >= siguienteLimpieza) {
+      for (const [llave, entrada] of registros) {
+        if (ahora - entrada.inicio >= ventanaMs) registros.delete(llave);
+      }
+      siguienteLimpieza = ahora + Math.min(ventanaMs, 60000);
+    }
     const registro = registros.get(clave);
 
-    if (!registro || ahora - registro.inicio > ventanaMs) {
+    if (!registro || ahora - registro.inicio >= ventanaMs) {
+      if (!registro && registros.size >= maximoClaves) return true;
       registros.set(clave, { inicio: ahora, total: 1 });
       return false;
     }
